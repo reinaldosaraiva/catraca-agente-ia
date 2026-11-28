@@ -26,16 +26,22 @@ export async function closePool(): Promise<void> {
 
 export async function withTx<T>(fn: (tx: pg.PoolClient) => Promise<T>, pool: pg.Pool = getPool()): Promise<T> {
   const client = await pool.connect();
+  let discardClient = false;
   try {
     await client.query('BEGIN');
     const result = await fn(client);
     await client.query('COMMIT');
     return result;
   } catch (error) {
-    await client.query('ROLLBACK');
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      // Falha no ROLLBACK: a conexão está em estado incerto, então é descartada; o erro original prevalece.
+      discardClient = true;
+    }
     throw error;
   } finally {
-    client.release();
+    client.release(discardClient);
   }
 }
 
