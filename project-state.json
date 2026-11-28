@@ -1,14 +1,68 @@
 {
   "project": "catraca",
   "schemaVersion": 1,
-  "statusEnum": ["pending", "in_progress", "in_review", "done"],
+  "statusEnum": [
+    "pending",
+    "in_progress",
+    "in_review",
+    "done"
+  ],
   "features": [
-    { "id": "F01", "folder": "features/F01-fundacao", "wave": 1, "status": "in_progress", "pr": null, "latestReport": null },
-    { "id": "F02", "folder": "features/F02-eventos", "wave": 2, "status": "pending", "pr": null, "latestReport": null },
-    { "id": "F03", "folder": "features/F03-ingressos", "wave": 2, "status": "pending", "pr": null, "latestReport": null },
-    { "id": "F04", "folder": "features/F04-vitrine", "wave": 3, "status": "pending", "pr": null, "latestReport": null },
-    { "id": "F05", "folder": "features/F05-api-parceiros", "wave": 3, "status": "pending", "pr": null, "latestReport": null },
-    { "id": "F06", "folder": "features/F06-checkin-painel", "wave": 3, "status": "pending", "pr": null, "latestReport": null },
-    { "id": "F07", "folder": "features/F07-cancelamento", "wave": 4, "status": "pending", "pr": null, "latestReport": null }
+    {
+      "id": "F01",
+      "folder": "features/F01-fundacao",
+      "wave": 1,
+      "status": "done",
+      "pr": "https://github.com/reinaldosaraiva/catraca-agente-ia/pull/2",
+      "latestReport": "features/F01-fundacao/reports/2026-11-28T1225-e99896f.md"
+    },
+    {
+      "id": "F02",
+      "folder": "features/F02-eventos",
+      "wave": 2,
+      "status": "in_progress",
+      "pr": null,
+      "latestReport": null
+    },
+    {
+      "id": "F03",
+      "folder": "features/F03-ingressos",
+      "wave": 2,
+      "status": "in_progress",
+      "pr": null,
+      "latestReport": null
+    },
+    {
+      "id": "F04",
+      "folder": "features/F04-vitrine",
+      "wave": 3,
+      "status": "pending",
+      "pr": null,
+      "latestReport": null
+    },
+    {
+      "id": "F05",
+      "folder": "features/F05-api-parceiros",
+      "wave": 3,
+      "status": "pending",
+      "pr": null,
+      "latestReport": null
+    },
+    {
+      "id": "F06",
+      "folder": "features/F06-checkin-painel",
+      "wave": 3,
+      "status": "pending",
+      "pr": null,
+      "latestReport": null
+    },
+    {
+      "id": "F07",
+      "folder": "features/F07-cancelamento",
+      "wave": 4,
+      "status": "pending",
+      "pr": null,
+      "latestReport": null
+    }
   ]
 }
