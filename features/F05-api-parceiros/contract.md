@@ -154,7 +154,7 @@ F05-I25 sustenta todos os critérios acima com os testes automatizados de `spec.
 - Cancelamento real pela página de gestão e a cascata `refunded`/`cancelled` vista pela API (F07, X16). Aqui o
   cancelamento é só simulado no banco em F05-I21 para provar a ordem 404 antes de 409.
 - Painel do evento após a rajada ("Confirmados 5" na página de gestão) e efeito do check-in em `checkedIn: true`
-  (F06). Aqui a contagem após a rajada é conferida no banco.
+  (F06, item F06-I20). Aqui a contagem após a rajada é conferida no banco.
 - Compra web, vitrine e "Meus ingressos" (F04), salvo o uso pontual em F05-I14.
 - Repetição da rajada em 10 eventos novos pela linha de comando: exigida no closeout da sessão final (P001), e
   coberta aqui pelo teste dos gates.

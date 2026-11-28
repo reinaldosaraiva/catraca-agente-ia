@@ -1,7 +1,7 @@
 # F06 - Check-in e painel: spec
 
 > Wave W3 (paralela com F04 e F05). Fonte de comportamento: `docs/brief.md` (R04, R05, R10, R12, R13).
-> Decisões congeladas: `plans/P001-design-contract.md` §17 (D1..D14). Critérios: `docs/prd.md` F06-C01..C04
+> Decisões congeladas: `plans/P001-design-contract.md` §17 (D1..D15; D15 diz que a spec provedora vence). Critérios: `docs/prd.md` F06-C01..C04
 > e cross-feature X05, X09, X13, X19 (seção 9 do PRD).
 
 ## 1. Objetivo
@@ -20,8 +20,12 @@ Ambas só existem para o organizador dono do evento (R13).
 ### Dentro
 
 - Serviço de check-in com normalização do código, ordem de R10 e marcação atômica (`checked_in_at`).
-- Rota `POST /org/events/:id/checkin` (D10) e seção de check-in na página de gestão.
-- Serviço de painel que lê uma linha de `event_stats` e seção de painel com os marcadores `data-stat` (D13).
+- Ação `checkin` registrada com `registerManageAction` (F02 §4.3): atende `POST /org/events/:id/checkin` (D10)
+  pelo despachante `POST /org/events/:id/:action` da F02, que já exige `requireRole('organizer')` e confere o
+  dono (404 antes de chamar a ação).
+- Seções `checkin` e `panel` registradas com `registerManageSection` (F02 §4.3).
+- Painel renderizado a partir de `ctx.stats` (`EventStats`, lido de `event_stats` por `getEventStats` da F01 no
+  momento da renderização), com os marcadores `data-stat` (D13).
 - Formatação de receita em reais (`R$ 350,00`).
 - Testes Vitest contra Postgres real cobrindo F06-C01..C04, X05, X09, X13 e X19.
 
@@ -34,47 +38,49 @@ Ambas só existem para o organizador dono do evento (R13).
 - Edição, publicação e listagem de eventos (F02).
 - Desfazer check-in, check-in por QR code, check-in em lote.
 - Atualização em tempo real do painel (recarregar basta).
+- Arquivo de rotas próprio e edição do app raiz (D15): check-in e painel entram só pelo ponto de extensão da F02.
 
 ## 3. Arquivos e módulos criados
 
 | Caminho | Conteúdo |
 |---------|----------|
-| `src/checkin/checkin.ts` | `CHECKIN_MESSAGES`, `normalizeCode(raw)`, `checkIn({ eventId, code })` |
-| `src/checkin/routes.ts` | registro de `POST /org/events/:id/checkin` no Fastify |
-| `src/checkin/section.ts` | `renderCheckinSection({ eventId, result? })` (formulário e resultado) |
-| `src/panel/panel.ts` | `getEventPanel(eventId)` (lê `event_stats`), `formatCentsBRL(cents)` |
-| `src/panel/section.ts` | `renderPanelSection(panel)` (lista `<dl>` com `data-stat`) |
+| `src/checkin/checkin.ts` | `CHECKIN_MESSAGES`, `normalizeCode(raw)`, `checkIn({ eventId, code })` (consulta SQL própria dentro de `withTx`/`lockEvent`, RN03) |
+| `src/checkin/section.ts` | no nível do módulo: `registerManageSection({ id: 'checkin', order: 10, render })` e `registerManageAction({ name: 'checkin', handle })`; exporta `renderCheckinSection({ eventId, result? })` (formulário e resultado) |
+| `src/panel/panel.ts` | `formatCentsBRL(cents)` e `toPanel(stats: EventStats)` (puros; recebem o `EventStats` já lido de `event_stats`) |
+| `src/panel/section.ts` | no nível do módulo: `registerManageSection({ id: 'panel', order: 20, render })`; exporta `renderPanelSection(stats: EventStats)` (lista `<dl>` com `data-stat`, a partir de `ctx.stats`) |
 | `tests/f06/format.test.ts` | formatação de receita |
 | `tests/f06/checkin.test.ts` | ordem de R10, normalização, marcação sem mudar status |
 | `tests/f06/checkin-concurrency.test.ts` | check-ins simultâneos do mesmo código |
 | `tests/f06/panel.test.ts` | painel = `event_stats` após compras, recusas, check-ins, troca de preço |
 | `tests/f06/routes.test.ts` | HTTP via `app.inject`: seções, mensagens, isolamento R13 |
 
-Arquivos alterados (mínimo): o ponto de registro das seções da página de gestão da F02 e o registro de rotas
-do app (F01), apenas para plugar as duas seções e a rota. Nenhuma migração nova (§9 do design contract).
+Arquivo alterado (único): `src/events/sections/index.ts`, com duas linhas acrescentadas
+(`import '../../checkin/section.js';` e `import '../../panel/section.js';`), conforme F02 §4.3 e D15. A F06 não
+cria arquivo de rotas, não chama `app.post`/`app.register` e não edita `src/app.ts` nem `src/events/routes.ts`.
+Nenhuma migração nova (§9 do design contract).
 
-## 4. Interfaces consumidas (assumidas do PRD)
+## 4. Interfaces consumidas
 
-Assinaturas abaixo vêm do PRD 3.1 e do design contract 5.1. O implementador confere as assinaturas reais na
-`main` antes de começar e adapta os nomes sem mudar o comportamento; divergência relevante vai para a descrição
-do PR.
+Assinaturas das specs provedoras (F01, F02, F03), que vencem em caso de divergência (D15). O implementador
+confere as assinaturas reais na `main` antes de começar; divergência relevante vai para a descrição do PR.
 
 | Provedor | Interface assumida | Uso na F06 |
 |----------|-------------------|------------|
-| F01 | view `event_stats` com, por evento: `confirmed`, `pending`, `checkins`, `available`, `revenue_cents`, `refunded` | única fonte do painel |
-| F01 | `withTx<T>(fn: (tx) => Promise<T>): Promise<T>` | transação do check-in |
+| F01 | view `event_stats` (`event_id, capacity, event_status, pending, confirmed, declined, cancelled, refunded, checkins, occupied, available, revenue_cents`) e `EventStats` (`confirmed`, `pending`, `checkins`, `available`, `revenueCents`, `refunded`, ...) via `getEventStats(q, id)` | única fonte do painel (D6) |
+| F01 | `withTx<T>(fn: (tx: pg.PoolClient) => Promise<T>): Promise<T>` | transação do check-in |
 | F01 | `lockEvent(tx, eventId): Promise<EventRow \| null>` (`SELECT ... FOR UPDATE`) | serializa check-in com cancelamento e compras (D7) |
-| F01 | `requireRole('organizer')` (preHandler: visitante redirecionado ao login, participante 403) | proteção da rota |
-| F01 | `page(title, body)`, `esc(s)` | layout e escape de HTML |
-| F02 | `getOwnedEvent(orgId, eventId): Promise<Event \| null>` | isolamento R13 |
-| F02 | página de gestão `GET /org/events/:id` com ponto de extensão `registerManageSection`/`registerManageAction` de `src/events/manage-sections.ts` (F02 §4.3, design contract D15) | inserir check-in e painel |
-| F03 | `findTicketByCode(code)` / consulta de ingresso por código e evento, retornando `id`, `event_id`, `status`, `checked_in_at` | localizar o ingresso |
-| F03 | status `pending \| confirmed \| declined \| cancelled \| refunded`; worker do gateway com `UPDATE ... WHERE status = 'pending'` | semântica de "não confirmado" |
-| F03 | `purchaseTicket(...)` e o tick do worker (ex.: `processDueGatewayResponses()`), se exportado | só nos testes, para montar cenários |
+| F01 | `page(opts: PageOptions)`, `esc(value)` (F01 §5.6) | escape de HTML nas seções (a página inteira é montada pela F02) |
+| F02 | `registerManageSection(section: ManageSection)`, `registerManageAction(action: ManageAction)`, `ManageSectionContext { event, stats, organizer, flash }`, `ManageActionResult` (F02 §4.3) | plugar seções `checkin` e `panel` e a ação `checkin` |
+| F02 | despachante `POST /org/events/:id/:action`: `requireRole('organizer')` (visitante 303 `/login`, participante 403) e verificação de dono com 404 antes de chamar `handle` (F02 §5) | proteção e isolamento R13 da ação `checkin` |
+| F03 | `TicketView { ticketId, code, eventId, status, checkedIn, ... }` e `findTicketByCode(eventId, code): Promise<TicketView \| null>` (F03 §4.1, §4.2) | asserções dos testes (ingresso marcado, status inalterado); a F06 não usa `id`, `event_id` nem `checked_in_at` de objetos da F03 |
+| F03 | status `pending \| confirmed \| declined \| cancelled \| refunded`; worker com `UPDATE ... WHERE status = 'pending'` | semântica de "não confirmado" |
+| F03 | `purchaseTicket(...)` e `processDueTickets()` (F03 §4.4) | só nos testes, para montar cenários |
 
-Se `findTicketByCode` não aceitar a transação corrente ou não travar a linha, o serviço de check-in faz a própria
-leitura `SELECT ... FROM tickets WHERE event_id = $1 AND code = $2 FOR UPDATE` dentro da transação (decisão
-local DL3). Colunas de `tickets` seguem D5.
+`findTicketByCode` não recebe transação nem trava a linha. Por isso o caminho de escrita do check-in não o usa:
+`checkIn` faz a própria consulta SQL dentro de `withTx`, depois de `lockEvent`,
+`SELECT id, status, checked_in_at FROM tickets WHERE event_id = $1 AND code = $2 FOR UPDATE`, e o `UPDATE`
+condicional de RN03 (decisão local DL3). Essas colunas são lidas só dentro de `src/checkin/checkin.ts` e não
+vazam para fora dele.
 
 ## 5. Rotas HTTP
 
@@ -82,10 +88,10 @@ local DL3). Colunas de `tickets` seguem D5.
 |---------------|------|---------|----------|
 | `GET /org/events/:id` (F02) | dono | — | 200; página de gestão inclui `<section data-section="checkin">` e `<section data-section="panel">` |
 | `GET /org/events/:id` (F02) | outro organizador | — | 404 sem nenhum dado do evento (comportamento da F02, mantido) |
-| `POST /org/events/:id/checkin` | dono | `application/x-www-form-urlencoded`, campo `code` | 200 com a página de gestão completa contendo `<p data-checkin-result>MENSAGEM</p>` e o painel já atualizado |
-| `POST /org/events/:id/checkin` | outro organizador ou evento inexistente | `code` | 404, corpo genérico sem nome, números, códigos ou mensagem de check-in; nenhum ingresso alterado |
-| `POST /org/events/:id/checkin` | participante | `code` | 403 (via `requireRole`); nada alterado |
-| `POST /org/events/:id/checkin` | visitante | `code` | redirecionamento (302 ou 303) para `/login`; nada alterado |
+| `POST /org/events/:id/checkin` (despachante da F02, ação `checkin`) | dono | `application/x-www-form-urlencoded`, campo `code` | `handle` devolve `{ kind: 'render', status: 200, flash: { checkin: { message } } }`; a F02 responde 200 com a página de gestão completa contendo `<p data-checkin-result>MENSAGEM</p>` e o painel já atualizado (`ctx.stats` é lido na renderização, depois do commit) |
+| `POST /org/events/:id/checkin` | outro organizador ou evento inexistente | `code` | 404 da F02 antes de chamar `handle`; corpo genérico sem nome, números, códigos ou mensagem de check-in; nenhum ingresso alterado |
+| `POST /org/events/:id/checkin` | participante | `code` | 403 (`requireRole` da F02); nada alterado |
+| `POST /org/events/:id/checkin` | visitante | `code` | 303 para `/login` (`requireRole` da F02); nada alterado |
 
 Marcação HTML fixa (D13, decisão local DL6 sobre a forma exata):
 
@@ -127,15 +133,17 @@ para que `grep -o 'data-stat="revenue">[^<]*'` funcione.
   `Ingresso já utilizado`. Dois check-ins simultâneos do mesmo código produzem exatamente um
   `Entrada liberada`.
 - **F06-RN04 Check-in não é status.** O check-in só preenche `checked_in_at`; `tickets.status` não muda
-  (o campo `checkedIn` da F05 deriva de `checked_in_at`).
-- **F06-RN05 Painel só de `event_stats`.** `getEventPanel` faz um único `SELECT` em `event_stats` filtrado pelo
-  evento. O diretório `src/panel/` não contém `count(`, `sum(` nem `FROM tickets` (D6).
+  (`TicketView.checkedIn` da F03, exposto pela F05, deriva de `checked_in_at`).
+- **F06-RN05 Painel só de `event_stats`.** A seção `panel` renderiza `ctx.stats` (`EventStats` que a F02 obtém por
+  `getEventStats`, um único `SELECT` em `event_stats`). O diretório `src/panel/` não faz consulta própria e não
+  contém `count(`, `sum(` nem `FROM tickets` (D6).
 - **F06-RN06 Receita.** `formatCentsBRL(cents)` devolve `R$ ` (com espaço ASCII U+0020, não o espaço não
   separável do `Intl`) + reais com separador de milhar `.` + `,` + dois dígitos de centavos:
   `0 -> R$ 0,00`, `35000 -> R$ 350,00`, `123456 -> R$ 1.234,56`. Os demais números do painel são inteiros sem
   separador.
-- **F06-RN07 Isolamento.** Toda rota da F06 chama `getOwnedEvent(orgId, eventId)` antes de ler ou escrever
-  qualquer coisa; `null` vira 404 genérico. Check-in de não dono não abre transação de escrita.
+- **F06-RN07 Isolamento.** A F06 não registra rota. O despachante da F02 confere o dono antes de chamar `handle`
+  (404 genérico sem chamar a ação) e as seções só são renderizadas na página de gestão do dono. Check-in de não
+  dono não abre transação de escrita.
 - **F06-RN08 Campo sempre presente.** A seção de check-in aparece também em evento cancelado; nesse caso vale a
   lista de R10 (código inválido continua `Ingresso inválido para este evento`, qualquer código do evento vira
   `Evento cancelado`).
@@ -152,18 +160,20 @@ Vitest contra o Postgres real dos gates (D2), com `GATEWAY_DELAY_SCALE` reduzido
 | `tests/f06/format.test.ts` | `0`, `100`, `35000`, `123456`, `100000000`; ausência de U+00A0 |
 | `tests/f06/checkin.test.ts` | as 5 mensagens; `ZZZZZZZZ`; código de outro evento; vazio; `"  abcd2345  "` normalizado; evento cancelado (via `UPDATE events SET status='cancelled'`) com ingresso confirmado, pendente e já utilizado dá `Evento cancelado`; código inexistente em evento cancelado dá `Ingresso inválido para este evento`; recusado, cancelado e estornado dão `Ingresso não confirmado`; status inalterado após check-in |
 | `tests/f06/checkin-concurrency.test.ts` | 20 chamadas `checkIn` simultâneas do mesmo código: exatamente 1 `Entrada liberada` e 19 `Ingresso já utilizado`; repetido em 10 rodadas com ingressos novos |
-| `tests/f06/panel.test.ts` | painel igual à linha de `event_stats` após compra pendente, confirmação, recusa e check-in (X05); preço 100, 100, troca para 150, compra: receita `R$ 350,00` (X19); ingresso estornado (via SQL) conta em Estornados e não na Receita |
-| `tests/f06/routes.test.ts` | dono vê as duas seções e os seis `data-stat`; POST devolve `data-checkin-result`; organizador B: GET e POST 404 sem nome do evento, sem `data-stat`, sem `data-checkin-result`, e ingresso não marcado; participante 403; visitante redirecionado ao login (X09, F06-C04) |
+| `tests/f06/panel.test.ts` | `renderPanelSection(await getEventStats(pool, id))` igual à linha de `event_stats` após compra pendente, confirmação, recusa e check-in (X05); preço 100, 100, troca para 150, compra: receita `R$ 350,00` (X19); ingresso estornado (via SQL) conta em Estornados e não na Receita |
+| `tests/f06/routes.test.ts` | `getManageAction('checkin')` e as seções `checkin`/`panel` registradas ao importar `src/events/sections/index.ts`; dono vê as duas seções e os seis `data-stat`; POST devolve `data-checkin-result`; `checkedIn` de `findTicketByCode(eventId, code)` vira `true` e `status` continua `confirmed`; organizador B: GET e POST 404 sem nome do evento, sem `data-stat`, sem `data-checkin-result`, e ingresso não marcado; participante 403; visitante redirecionado ao login (X09, F06-C04) |
 
 ## 8. Decisões locais
 
-- **DL1** O POST de check-in responde 200 com a página de gestão inteira (sem redirecionamento), para que o
-  resultado e o painel atualizado saiam na mesma resposta do `curl`.
+- **DL1** A ação `checkin` devolve `{ kind: 'render', status: 200, flash }`, então o POST responde 200 com a
+  página de gestão inteira (sem redirecionamento), para que o resultado e o painel atualizado saiam na mesma
+  resposta do `curl`. A seção `checkin` lê `ctx.flash.checkin` para mostrar `data-checkin-result`.
 - **DL2** O check-in usa `lockEvent` (D7) mesmo sem mudar ocupação: lê `events.status` e precisa serializar com o
   cancelamento da F07, para que nenhum check-in libere entrada depois de um cancelamento confirmado.
-- **DL3** Se a consulta da F03 não servir dentro da transação com `FOR UPDATE`, a F06 faz a própria leitura por
-  `(event_id, code)`; a busca é sempre por código normalizado e, para a regra 1, ingresso de outro evento é
-  tratado como inexistente.
+- **DL3** Como `findTicketByCode` da F03 não aceita transação nem trava a linha, o check-in faz a própria leitura
+  SQL por `(event_id, code)` com `FOR UPDATE` dentro de `withTx`, depois de `lockEvent`; a busca é sempre por
+  código normalizado e, para a regra 1, ingresso de outro evento é tratado como inexistente. Fora desse ponto, a
+  F06 consome só `TicketView` (`ticketId`, `eventId`, `checkedIn`).
 - **DL4** Código vazio é "não existe" (mensagem 1), sem erro de validação separado.
 - **DL5** Campo de check-in nunca é escondido, nem em evento cancelado (RN08). A F07 herda essa escolha.
 - **DL6** Forma exata da marcação (seção 5), incluindo `data-section="checkin|panel"`.
@@ -171,3 +181,6 @@ Vitest contra o Postgres real dos gates (D2), com `GATEWAY_DELAY_SCALE` reduzido
   formatador com saída idêntica, ele é reutilizado.
 - **DL8** O teste de "Evento cancelado" na F06 muda `events.status` direto no banco de teste, porque a F07 ainda
   não existe na W3.
+- **DL9** Ordem das seções: `checkin` 10 e `panel` 20 (antes do bloco de edição da F02, ordem 100).
+- **DL10** Sem arquivo de rotas próprio em `src/checkin/` e sem edição do app raiz (D15): a rota
+  `POST /org/events/:id/checkin` existe pelo despachante da F02.

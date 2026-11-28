@@ -6,11 +6,11 @@
 
 | # | Etapa | Entrega verificável | Teste |
 |---|-------|---------------------|-------|
-| 1 | Conferir interfaces reais na `main`: config da chave (`PARTNER_API_KEY`), `buildApp`, helpers de teste da F01, interpolação da chave no `docker-compose.yml`; `listPublicEvents` da F02; `purchaseTicket`, `getTicket` da F03 | Divergências em relação a `spec.md` §4 registradas em "Decisões locais" da spec | Leitura do código; `tsc --noEmit` na `main` limpo |
+| 1 | Conferir interfaces reais na `main`: `loadConfig().partnerApiKey` (`PARTNER_API_KEY`), `buildApp()` sem parâmetros, esqueleto `src/partner/routes.ts` e como `buildApp` o chama, helpers de teste da F01, interpolação da chave no `docker-compose.yml`; `listPublicEvents` da F02; `purchaseTicket`, `getTicket` e `TicketView` da F03 | Divergências em relação a `spec.md` §4 registradas em "Decisões locais" da spec | Leitura do código; `tsc --noEmit` na `main` limpo |
 | 2 | Criar worktree e branch `feat/F05-api-parceiros` | Branch criada a partir da `main` atual | `git log -1` igual ao topo da `main` |
 | 3 | `src/partner/validation.ts` | `parsePurchaseBody` puro | `tests/partner/validation.test.ts` (tabela de §6.3.1) |
 | 4 | `src/partner/serialize.ts` | `formatStartsAt`, `toPartnerEvent`, `toPartnerTicket` | `tests/partner/serialize.test.ts` (offset `-03:00`, chaves exatas) |
-| 5 | `src/partner/auth.ts` e registro do hook no contexto raiz em `src/app.ts`, com redação do cabeçalho no logger | 401 em todo caminho sob `/api/partner` | `tests/partner/auth.test.ts` (três rotas, rota inexistente, 401 antes de JSON malformado, chave da config) |
+| 5 | `src/partner/auth.ts` e registro do hook `onRequest` dentro de `registerPartnerRoutes` (conteúdo de `src/partner/routes.ts`), na instância raiz recebida; `src/app.ts` não é editado | 401 em todo caminho sob `/api/partner` | `tests/partner/auth.test.ts` (três rotas, rota inexistente, 401 antes de JSON malformado, chave da config) |
 | 6 | `GET /api/partner/events` no plugin `src/partner/routes.ts` | Listagem exata | `tests/partner/events.test.ts` |
 | 7 | `POST /api/partner/events/{eventId}/purchases` com error handler 422 e mapeamento de erros da F03 | 202, 422, 404, 409 na ordem do brief | `tests/partner/purchases.test.ts` (matriz de ordem, nenhum ingresso em erro) |
 | 8 | `GET /api/partner/tickets/{ticketId}` e not-found handler JSON | Consulta exata, 404 `ticket_not_found`, 404 `not_found` | `tests/partner/tickets.test.ts` |

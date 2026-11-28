@@ -1,6 +1,6 @@
 # F04 - Vitrine e Meus ingressos: spec
 
-> Wave 3 (paralela com F05 e F06). Fonte: `docs/brief.md`, `plans/P001-design-contract.md` §17 (D1..D14),
+> Wave 3 (paralela com F05 e F06). Fonte: `docs/brief.md`, `plans/P001-design-contract.md` §17 (D1..D15),
 > `docs/prd.md` §3, §6 (F04-C01..C05) e §7 (X03, X07, X11, X18). Em conflito, vale a ordem de autoridade do
 > design contract §7: brief, depois P001, depois design contract, depois PRD, depois esta spec.
 
@@ -63,13 +63,22 @@ requireRole(role: Role): preHandlerHookHandler;
 //   visitante -> redireciona para /login (302 ou 303); papel diferente -> 403
 request.user: SessionUser | null;   // preenchido por registerSessionHook (F01 §5.5, design contract D15)
 
-// src/html.ts
-page(title: string, body: string, user?: SessionUser | null): string; // layout HTML completo
-esc(value: unknown): string;                                          // escape de HTML
+// src/html.ts (F01 §5.6)
+interface PageOptions { title: string; body: string; user?: SessionUser | null }
+page(opts: PageOptions): string;                                       // layout HTML completo
+sendPage(reply: FastifyReply, status: number, opts: PageOptions): FastifyReply;
+esc(value: unknown): string;                                           // escape de HTML
 
-// src/app.ts
-buildApp(opts?): Promise<FastifyInstance>; // onde a F04 registra o plugin; usado nos testes com app.inject
+// src/app.ts (F01 §5.10) - a F04 NÃO edita este arquivo
+buildApp(): Promise<FastifyInstance>; // sem parâmetros; já registra registerVitrineRoutes (F01 §6)
+
+// src/vitrine/routes.ts (F01 §6) - esqueleto cujo CONTEÚDO a F04 substitui
+registerVitrineRoutes(app: FastifyInstance): Promise<void>;
 ```
+
+Nos testes, `buildApp()` é chamado sem argumentos (ou via `buildTestApp()` da F01); qualquer configuração de
+teste (por exemplo `GATEWAY_DELAY_SCALE`) vem de variáveis de ambiente definidas no `docker-compose.gates.yml`
+ou em `process.env` antes de construir o app, nunca de parâmetro de `buildApp`.
 
 ### 4.2 F02 (eventos)
 
@@ -86,26 +95,27 @@ interface PublicEvent {
 listPublicEvents(): Promise<PublicEvent[]>; // só publicados e não cancelados, ordenados por startsAt
 ```
 
-### 4.3 F03 (ingressos)
+### 4.3 F03 (ingressos, F03 §4.1 e §4.2)
 
 ```ts
-// src/tickets/*
+// src/tickets/types.ts
 type TicketStatus = 'pending' | 'confirmed' | 'declined' | 'cancelled' | 'refunded';
-interface Ticket {
-  id: string; code: string; eventId: string; status: TicketStatus;
-  channel: 'web' | 'partner'; priceCents: number; checkedInAt: Date | null; createdAt: Date;
+interface TicketView {
+  ticketId: string; code: string; eventId: string; status: TicketStatus;
+  checkedIn: boolean; channel: 'web' | 'partner'; buyerEmail: string; userId: string | null;
+  priceCents: number; createdAt: Date; resolvedAt: Date | null;
 }
-purchaseTicket(input: {
-  eventId: string; channel: 'web' | 'partner'; buyerEmail: string; userId: string | null; cardNumber: string;
-}): Promise<{ ok: true; ticket: Ticket }
+interface UserTicketView extends TicketView { eventName: string; eventStartsAt: Date }
+
+// src/tickets/service.ts
+purchaseTicket(input: PurchaseInput): Promise<{ ok: true; ticket: TicketView }
           | { ok: false; error: 'invalid_request' | 'event_not_available' | 'sold_out' }>;
-getTicket(ticketId: string): Promise<Ticket | null>;
-listTicketsByUser(userId: string): Promise<Array<Ticket & { eventName: string }>>; // assumido: mais recente primeiro
+getTicket(ticketId: string): Promise<TicketView | null>;
+listTicketsByUser(userId: string): Promise<UserTicketView[]>; // created_at DESC (mais recente primeiro)
 ```
 
-Se `purchaseTicket` sinalizar erro por exceção em vez de união discriminada, a F04 converte no ponto de
-chamada. Se `listTicketsByUser` não trouxer `eventName`, a F04 resolve o nome com uma consulta de leitura
-própria por `event_id` (sem calcular vagas) e registra a decisão.
+A F04 lê só `ticketId`, `code`, `eventId`, `status`, `checkedIn` e `eventName` desses objetos; não usa nomes
+de coluna (`id`, `event_id`, `checked_in_at`) nem consulta `tickets` diretamente.
 
 ## 5. Interfaces providas
 
@@ -116,7 +126,7 @@ própria por `event_id` (sem calcular vagas) e registra a decisão.
 
 ## 6. Rotas HTTP
 
-Todas renderizam HTML com `page()` e escapam todo texto vindo do banco com `esc()`. Formulários são
+Todas renderizam HTML com `page({ title, body, user: request.user })` (ou `sendPage(reply, status, opts)`) e escapam todo texto vindo do banco com `esc()`. Formulários são
 `application/x-www-form-urlencoded` (D13).
 
 | Método e rota | Quem | Resposta |
@@ -182,8 +192,7 @@ O check-in não é status e não aparece como rótulo.
 | `src/storefront/labels.ts` | `statusLabel(status: TicketStatus): string` com a tabela de 6.3 (exaustiva, `never` no default) |
 | `src/storefront/format.ts` | `formatBRL(cents: number): string` (`R$ 1.234,56`) e `formatDateTime(d: Date): string` (`dd/mm/aaaa HH:MM` em `America/Sao_Paulo`, D12); reutiliza helper da F01/F02 se já existir na `main` |
 | `src/storefront/views.ts` | Funções puras de render: `renderStorefront(events)`, `renderEventPage(event, ctx)`, `renderUnavailable()`, `renderMyTickets(tickets)`; todo texto passa por `esc()` |
-| `src/storefront/routes.ts` | Plugin Fastify com as quatro rotas de §6 |
-| `src/app.ts` (alteração) | Registro do plugin da vitrine; remoção do placeholder de `GET /` da F01, se existir |
+| `src/vitrine/routes.ts` (substituição do conteúdo) | `registerVitrineRoutes(app: FastifyInstance): Promise<void>` com as quatro rotas de §6; o nome do arquivo e o export ficam iguais aos do esqueleto da F01 (§6 da F01), que já é chamado por `buildApp()`. O `GET /` provisório deixa de existir porque o conteúdo inteiro do arquivo é trocado |
 | `tests/storefront/labels.test.ts` | Mapa de rótulos |
 | `tests/storefront/views.test.ts` | Marcadores D13, escape de HTML, bloco de compra de 6.1 |
 | `tests/storefront/storefront.test.ts` | Vitrine para visitante e logado, rascunho e cancelado fora |
@@ -192,11 +201,12 @@ O check-in não é status e não aparece como rótulo.
 | `tests/storefront/my-tickets.test.ts` | Linhas, rótulos, isolamento entre participantes, visitante redirecionado |
 | `tests/storefront/cross-channel.test.ts` | X18 e X11 |
 
-Nenhuma migração (design contract §9). Nenhuma dependência nova.
+Nenhuma migração (design contract §9). Nenhuma dependência nova. A F04 não edita `src/app.ts` (D15): o
+registro das rotas já existe na F01.
 
 ## 8. Testes automatizados (entram em `npm run gates`)
 
-Vitest contra o Postgres real do `docker-compose.gates.yml`, usando `buildApp()` com `app.inject` e os
+Vitest contra o Postgres real do `docker-compose.gates.yml`, usando `buildApp()` (sem parâmetros) com `app.inject` e os
 helpers de teste da F01 (reset de banco, criação de usuários, login). `GATEWAY_DELAY_SCALE` reduzido pelos
 gates (D8). Casos mínimos:
 
@@ -241,8 +251,10 @@ gates (D8). Casos mínimos:
 
 ## 10. Riscos de integração
 
-- `src/app.ts` é alterado também por F05 e F06 na mesma wave: conflito de merge esperado e resolvido mantendo
-  os três registros.
-- Placeholder de `GET /` da F01: a F04 remove; F01-C01 continua valendo (200 em `/`).
+- Nenhuma feature da W3 edita `src/app.ts` (D15): a F04 só substitui o conteúdo de `src/vitrine/routes.ts`,
+  a F05 o de `src/partner/routes.ts` e a F06 pluga seções em `src/events/sections/index.ts`; não há conflito
+  esperado nesse arquivo.
+- O `GET /` provisório da F01 some com a substituição do conteúdo de `src/vitrine/routes.ts`; F01-C01 continua
+  valendo (200 em `/`).
 - Se a F03 sortear atraso até exatamente 5 s, a confirmação visível pode passar de 5 s pelo intervalo de 250 ms
   do worker (X11). A F04 não controla isso; o item do contrato mede o tempo real e acusa.

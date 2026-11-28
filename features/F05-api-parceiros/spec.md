@@ -1,7 +1,7 @@
 # F05 - API de parceiros: spec
 
 > Wave 3 (paralela com F04 e F06). Fonte: `docs/brief.md` (seção "API de parceiros (contrato fixo)"),
-> `plans/P001-design-contract.md` §17 (D1..D14), `docs/prd.md` §3, §6 (F05-C01..C06) e §7 (X04, X08, X12,
+> `plans/P001-design-contract.md` §17 (D1..D15), `docs/prd.md` §3, §6 (F05-C01..C06) e §7 (X04, X08, X12,
 > atribuídos a este contrato pela §9). O contrato fixo do brief vence qualquer decisão desta spec.
 
 ## 1. Objetivo
@@ -29,6 +29,7 @@ evento (D7); vagas vêm de `event_stats` (D6).
 - Múltiplos parceiros, rotação de chave, rate limiting (design contract §15).
 - Vínculo de compra de API com conta de participante (o brief proíbe: `userId = null`).
 - Paginação, filtros e qualquer rota além das três.
+- Edição de `src/app.ts` (D15), inclusive configuração do logger (`redact` de `x-api-key`).
 
 ## 3. Regras do brief atendidas
 
@@ -52,9 +53,20 @@ adaptadas no código da F05 (nunca no provedor) e registradas em "Decisões loca
 ### 4.1 F01 (fundação)
 
 ```ts
-config.partnerApiKey: string;   // de PARTNER_API_KEY; padrão catraca-partner-key-2026 (D4); nome do campo assumido
-buildApp(opts?): Promise<FastifyInstance>; // onde a F05 registra o plugin; aceita sobrescrever a config nos testes
+// src/config.ts (F01 §5.2)
+loadConfig(env?: NodeJS.ProcessEnv): AppConfig; // AppConfig.partnerApiKey de PARTNER_API_KEY; padrão catraca-partner-key-2026 (D4, D15)
+
+// src/app.ts (F01 §5.10) - a F05 NÃO edita este arquivo
+buildApp(): Promise<FastifyInstance>; // sem parâmetros; já chama registerPartnerRoutes (F01 §6)
+
+// src/partner/routes.ts (F01 §6) - esqueleto cujo CONTEÚDO a F05 substitui
+registerPartnerRoutes(app: FastifyInstance): Promise<void>; // recebe a instância raiz criada por buildApp
 ```
+
+A chave é lida com `loadConfig().partnerApiKey` dentro de `registerPartnerRoutes`, no momento do registro (não
+no carregamento do módulo). Nos testes, `buildApp()` é chamado sem argumentos; para X04 o teste define
+`process.env.PARTNER_API_KEY` antes de construir o app e restaura o valor original depois. Nenhuma
+configuração de teste é passada por parâmetro.
 
 ### 4.2 F02 (eventos)
 
@@ -66,18 +78,22 @@ listPublicEvents(): Promise<PublicEvent[]>; // publicados e não cancelados, ord
 ### 4.3 F03 (ingressos)
 
 ```ts
+// src/tickets/types.ts (F03 §4.1)
 type TicketStatus = 'pending' | 'confirmed' | 'declined' | 'cancelled' | 'refunded';
-interface Ticket { id: string; code: string; eventId: string; status: TicketStatus;
-                   channel: 'web' | 'partner'; priceCents: number; checkedInAt: Date | null; createdAt: Date }
-purchaseTicket(input: { eventId: string; channel: 'web' | 'partner'; buyerEmail: string;
-                        userId: string | null; cardNumber: string }):
-  Promise<{ ok: true; ticket: Ticket }
+interface TicketView {
+  ticketId: string; code: string; eventId: string; status: TicketStatus;
+  checkedIn: boolean; channel: 'web' | 'partner'; buyerEmail: string; userId: string | null;
+  priceCents: number; createdAt: Date; resolvedAt: Date | null;
+}
+// src/tickets/service.ts (F03 §4.2)
+purchaseTicket(input: PurchaseInput):
+  Promise<{ ok: true; ticket: TicketView }
         | { ok: false; error: 'invalid_request' | 'event_not_available' | 'sold_out' }>;
-getTicket(ticketId: string): Promise<Ticket | null>;
+getTicket(ticketId: string): Promise<TicketView | null>;
 ```
 
-Se `purchaseTicket` sinalizar erro por exceção, a F05 converte no ponto de chamada. Se `Ticket` expuser
-`checkedIn: boolean` em vez de `checkedInAt`, a F05 usa o campo existente.
+A serialização usa os campos de `TicketView` sem renomear nada além do necessário: `ticketId`, `code`,
+`eventId`, `status` e `checkedIn` saem como estão. A F05 não lê `id`, `event_id` nem `checked_in_at`.
 
 ## 5. Interfaces providas
 
@@ -93,13 +109,17 @@ Todas as respostas são `application/json; charset=utf-8`. Chaves serializadas n
 
 ### 6.1 Autenticação (antes de tudo)
 
-- Hook `onRequest` registrado no contexto raiz do Fastify, aplicado a toda URL cujo caminho casa com
+- Hook `onRequest` registrado por `registerPartnerRoutes` diretamente na instância raiz que ela recebe de
+  `buildApp()` (F01 §6, `app.addHook('onRequest', ...)` fora de qualquer `app.register`), aplicado a toda URL cujo caminho casa com
   `^/api/partner(/|$)`, inclusive caminhos e métodos inexistentes. Roda antes do roteamento e do parse do corpo,
   então 401 vence 422 (JSON malformado) e 404.
 - Válida só se o cabeçalho `X-Api-Key` (nome sem distinção de maiúsculas, regra do HTTP) existe, não é vazio e é
   igual a `config.partnerApiKey`, comparado com `crypto.timingSafeEqual` após checar o comprimento.
 - Falha: `401 {"error":"unauthorized"}`.
-- A chave nunca é registrada em log: o logger redige `req.headers["x-api-key"]`.
+- A chave nunca é registrada em log pela F05: nenhum código da F05 loga cabeçalhos nem o valor recebido. A
+  configuração do logger (incluindo `redact`) é da F01 em `src/app.ts`, que a F05 não edita; o serializador de
+  requisição padrão do Fastify não inclui cabeçalhos. Redação explícita de `x-api-key` no logger fica fora do
+  escopo da F05 (ver §2.2).
 
 ### 6.2 `GET /api/partner/events`
 
@@ -144,7 +164,7 @@ devolver `invalid_request`, a F05 responde 422.
 ### 6.4 `GET /api/partner/tickets/{ticketId}`
 
 - `200 {"ticketId":"tkt_51xqab12","code":"K7Q2M9XA","eventId":"evt_8f2kq1za","status":"confirmed","checkedIn":false}`
-  para ingresso de qualquer canal e qualquer status; `checkedIn = checkedInAt !== null`.
+  para ingresso de qualquer canal e qualquer status; `checkedIn` é o campo `TicketView.checkedIn` da F03.
 - Inexistente: `404 {"error":"ticket_not_found"}`.
 
 ### 6.5 Demais caminhos sob `/api/partner`
@@ -157,11 +177,10 @@ devolver `invalid_request`, a F05 responde 422.
 
 | Arquivo | Conteúdo |
 |---------|----------|
-| `src/partner/auth.ts` | `isPartnerPath(url)`, `isValidPartnerKey(header, expected)` (tempo constante) e o hook `onRequest` |
+| `src/partner/auth.ts` | `isPartnerPath(url)`, `isValidPartnerKey(header, expected)` (tempo constante) e a fábrica do hook `onRequest` (puros; sem registro) |
 | `src/partner/validation.ts` | `parsePurchaseBody(body: unknown): { buyerEmail: string; cardNumber: string } \| null` (puro) |
-| `src/partner/serialize.ts` | `formatStartsAt(d: Date): string`, `toPartnerEvent(e)`, `toPartnerTicket(t)` (puros) |
-| `src/partner/routes.ts` | Plugin com prefixo `/api/partner`: três rotas, error handler (422/500) e not-found handler JSON |
-| `src/app.ts` (alteração) | Registro do hook de autenticação no contexto raiz e do plugin; redação do cabeçalho no logger |
+| `src/partner/serialize.ts` | `formatStartsAt(d: Date): string`, `toPartnerEvent(e)`, `toPartnerTicket(t: TicketView)` (puros) |
+| `src/partner/routes.ts` (substituição do conteúdo) | `registerPartnerRoutes(app: FastifyInstance): Promise<void>`, export mantido do esqueleto da F01: registra o hook `onRequest` de autenticação na instância raiz recebida e, dentro de `app.register(..., { prefix: '/api/partner' })`, as três rotas, o error handler (422/500) e o not-found handler JSON |
 | `tests/partner/validation.test.ts` | Tabela de corpos válidos e inválidos |
 | `tests/partner/serialize.test.ts` | `startsAt` com `-03:00`, chaves exatas e ordem |
 | `tests/partner/auth.test.ts` | 401 nas três rotas, em rota inexistente e antes do 422; chave vinda da config (X04) |
@@ -171,19 +190,20 @@ devolver `invalid_request`, a F05 responde 422.
 | `tests/partner/gateway.test.ts` | X12 com atraso escalado: 0004 pendente ocupa vaga, depois `declined` e vaga devolvida |
 | `tests/partner/concurrency.test.ts` | Rajada HTTP real de 30 compras, lotação 5, 10 rodadas em eventos novos |
 
-Nenhuma migração (design contract §9). Nenhuma dependência nova.
+Nenhuma migração (design contract §9). Nenhuma dependência nova. A F05 não edita `src/app.ts` (D15).
 
 ## 8. Testes automatizados (entram em `npm run gates`)
 
-Vitest contra o Postgres real do `docker-compose.gates.yml`, com `buildApp()` e `app.inject`, exceto a rajada,
+Vitest contra o Postgres real do `docker-compose.gates.yml`, com `buildApp()` (sem parâmetros) e `app.inject`, exceto a rajada,
 que usa `app.listen({ port: 0 })` e 30 `fetch` simultâneos (`Promise.all`) para passar pelo socket HTTP real.
 `GATEWAY_DELAY_SCALE` reduzido pelos gates (D8). Casos mínimos:
 
 1. `parsePurchaseBody`: aceita o exemplo do brief; rejeita cada caso de §6.3.1.
 2. `formatStartsAt(new Date('2026-12-06T00:00:00Z'))` = `2026-12-05T21:00:00-03:00`.
 3. Autenticação: sem cabeçalho, chave errada e chave vazia dão 401 nas três rotas; rota inexistente sem chave dá
-   401; POST com JSON malformado sem chave dá 401; app criado com outra chave recusa
-   `catraca-partner-key-2026` e aceita a nova (X04).
+   401; POST com JSON malformado sem chave dá 401; com `process.env.PARTNER_API_KEY` trocado antes de
+   `buildApp()`, o app recusa `catraca-partner-key-2026` e aceita a nova (X04); o valor original é restaurado ao
+   final do teste.
 4. Listagem: rascunho ausente, publicado presente com exatamente `id`, `name`, `startsAt`, `priceCents`,
    `availableSeats`; `availableSeats` igual à lotação e reduzido após uma compra pendente (X08, F05-C02);
    cancelado (status gravado no banco) ausente.
@@ -217,11 +237,17 @@ que usa `app.listen({ port: 0 })` e 30 `fetch` simultâneos (`Promise.all`) para
   2019).
 - **L9.** Chaves JSON emitidas na ordem do brief, o que permite ao avaliador comparar a resposta como texto.
 - **L10.** Erros inesperados: 500 `{"error":"internal_error"}`.
+- **L11.** Sem edição de `src/app.ts` (D15): hook e rotas vivem em `src/partner/routes.ts`. Como
+  `registerPartnerRoutes` recebe a instância raiz (F01 §6), o hook adicionado nela vale para todo caminho, antes
+  do roteamento. Se na `main` a F01 chamar a função por `app.register(...)` (contexto encapsulado), a F05 marca
+  a função com `Symbol.for('skip-override')` (mecanismo nativo do Fastify, sem dependência nova) para que o
+  hook continue no contexto raiz, e registra a adaptação.
+- **L12.** Sem `redact` no logger pela F05; a garantia é que a F05 não loga cabeçalhos (§6.1).
 
 ## 10. Riscos de integração
 
-- `src/app.ts` é alterado também por F04 e F06 na mesma wave: conflito de merge esperado; manter os três
-  registros e o hook de autenticação no contexto raiz.
+- Nenhuma feature da W3 edita `src/app.ts` (D15); a F05 só substitui o conteúdo de `src/partner/routes.ts`,
+  já registrado por `buildApp()` na F01.
 - O item X04 do contrato troca a chave reiniciando o container `app` com `PARTNER_API_KEY` no ambiente; exige que
   o `docker-compose.yml` da F01 interpole `${PARTNER_API_KEY:-catraca-partner-key-2026}`. Se a F01 fixou a chave
   de outro jeito, o implementador ajusta o compose nesta feature e registra.

@@ -6,13 +6,13 @@
 
 | # | Etapa | Entrega verificável | Teste |
 |---|-------|---------------------|-------|
-| 1 | Conferir interfaces reais na `main`: `requireRole`, leitura opcional da sessão, `page`, `esc`, `buildApp`, helpers de teste da F01; `listPublicEvents` da F02; `purchaseTicket`, `getTicket`, `listTicketsByUser` da F03 | Divergências em relação a `spec.md` §4 registradas em "Decisões locais" da spec | Leitura do código; `tsc --noEmit` na `main` limpo |
+| 1 | Conferir interfaces reais na `main`: `requireRole`, `request.user`, `page(opts: PageOptions)`, `sendPage`, `esc`, `buildApp()` sem parâmetros, esqueleto `src/vitrine/routes.ts`, helpers de teste da F01; `listPublicEvents` da F02; `purchaseTicket`, `getTicket`, `listTicketsByUser` e `TicketView`/`UserTicketView` da F03 | Divergências em relação a `spec.md` §4 registradas em "Decisões locais" da spec | Leitura do código; `tsc --noEmit` na `main` limpo |
 | 2 | Criar worktree e branch `feat/F04-vitrine` | Branch criada a partir da `main` atual | `git log -1` igual ao topo da `main` |
 | 3 | `src/storefront/labels.ts` | `statusLabel` exaustivo | `tests/storefront/labels.test.ts` (cinco rótulos) |
 | 4 | `src/storefront/format.ts` | `formatBRL`, `formatDateTime` em `America/Sao_Paulo` | Casos `10000 -> R$ 100,00`, `35000 -> R$ 350,00`, data com offset -03:00 |
 | 5 | `src/storefront/views.ts` | Renders puros com os marcadores de spec §6 | `tests/storefront/views.test.ts` (marcadores, escape, bloco de compra por papel e esgotado) |
-| 6 | Rota `GET /` e registro do plugin em `src/app.ts` (remove placeholder da F01, se houver) | Vitrine lista publicados | `tests/storefront/storefront.test.ts` (rascunho fora, publicado dentro, cancelado fora, com e sem sessão) |
-| 7 | Rota `GET /events/:id` | Página pública com bloco de compra correto e 404 sem dados | `tests/storefront/event-page.test.ts` |
+| 6 | Substituir o conteúdo de `src/vitrine/routes.ts` (export `registerVitrineRoutes` mantido) com a rota `GET /`; `src/app.ts` não é editado | Vitrine lista publicados | `tests/storefront/storefront.test.ts` (rascunho fora, publicado dentro, cancelado fora, com e sem sessão) |
+| 7 | Rota `GET /events/:id` em `src/vitrine/routes.ts` | Página pública com bloco de compra correto e 404 sem dados | `tests/storefront/event-page.test.ts` |
 | 8 | Rota `POST /events/:id/purchase` | 303, 422, 409, 404, redirecionamento do visitante, 403 do organizador | `tests/storefront/purchase.test.ts`, incluindo a corrida de lotação 1 |
 | 9 | Rota `GET /me/tickets` | Tabela com `data-ticket`, `data-event`, `data-status`, `data-code` e rótulos | `tests/storefront/my-tickets.test.ts` (isolamento X03, rótulos, visitante) |
 | 10 | Testes cross-feature | X11 e X18 cobertos | `tests/storefront/cross-channel.test.ts` |
