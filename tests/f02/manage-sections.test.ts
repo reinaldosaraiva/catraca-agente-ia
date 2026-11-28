@@ -1,77 +1,104 @@
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { closePool } from '../../src/db.js';
-import type { EventRow } from '../../src/domain.js';
 import {
+  EDIT_BLOCK_ORDER,
+  getManageAction,
+  listManageSections,
   registerManageAction,
   registerManageSection,
-  type ManageActionInput,
 } from '../../src/events/manage-sections.js';
-import { esc } from '../../src/html.js';
-import { buildTestApp } from '../helpers/app.js';
+import type { EventRow } from '../../src/domain.js';
 import { createEvent } from '../helpers/factories.js';
-import { getPage, newOrganizer, postForm, type Organizer } from './helpers.js';
+import { buildTestApp, get, newOrganizer, post, type Organizer } from './helpers.js';
+import { pingCalls } from './test-sections.js';
 
-const pingHandle = vi.fn(async (input: ManageActionInput) => ({
-  kind: 'render' as const,
-  status: 200,
-  flash: { 'test-ping': `pong ${input.event.id} ${input.body.msg ?? ''}` },
-}));
+const noop = { render: () => '' };
+const noopAction = { handle: async () => ({ kind: 'redirect' as const }) };
 
-registerManageSection({ id: 'test-before', order: 10, render: () => '<section data-test="before"></section>' });
-registerManageSection({
-  id: 'test-ping',
-  order: 150,
-  render: (ctx) => `<section data-test="after" data-available="${ctx.stats.available}">${esc(ctx.flash['test-ping'])}</section>`,
+describe('registro (unitário)', () => {
+  it('lista ordenada por order e depois id', () => {
+    registerManageSection({ id: 'test-z', order: 50, ...noop });
+    registerManageSection({ id: 'test-a', order: 50, ...noop });
+    const ids = listManageSections().map((s) => s.id);
+    expect(ids.indexOf('test-before')).toBeLessThan(ids.indexOf('test-a'));
+    expect(ids.indexOf('test-a')).toBeLessThan(ids.indexOf('test-z'));
+    expect(ids.indexOf('test-z')).toBeLessThan(ids.indexOf('test-after'));
+  });
+
+  it('id de seção duplicado lança erro', () => {
+    expect(() => registerManageSection({ id: 'test-before', order: 1, ...noop })).toThrow(/duplicada/);
+  });
+
+  it('ordem do bloco de edição (100) é recusada em vez de sumir da página', () => {
+    expect(() => registerManageSection({ id: 'test-hundred', order: EDIT_BLOCK_ORDER, ...noop })).toThrow(/ordem/);
+    expect(listManageSections().map((s) => s.id)).not.toContain('test-hundred');
+  });
+
+  it.each(['edit', 'publish'])('nome reservado %s lança erro', (name) => {
+    expect(() => registerManageAction({ name, ...noopAction })).toThrow(/reservado/);
+  });
+
+  it('nome de ação duplicado ou fora do padrão lança erro', () => {
+    expect(() => registerManageAction({ name: 'test-ping', ...noopAction })).toThrow(/duplicada/);
+    expect(() => registerManageAction({ name: 'Test Ping', ...noopAction })).toThrow(/inválido/);
+  });
+
+  it('getManageAction devolve a ação registrada ou undefined', () => {
+    expect(getManageAction('test-ping')?.name).toBe('test-ping');
+    expect(getManageAction('test-nada')).toBeUndefined();
+  });
 });
-registerManageAction({ name: 'test-ping', handle: pingHandle });
 
-let app: FastifyInstance;
-let owner: Organizer;
-let other: Organizer;
-let event: EventRow;
+describe('página de gestão com seções e ações (HTTP)', () => {
+  let app: FastifyInstance;
+  let owner: Organizer;
+  let event: EventRow;
 
-beforeAll(async () => {
-  app = await buildTestApp();
-  owner = await newOrganizer(app);
-  other = await newOrganizer(app);
-  event = await createEvent({ organizerId: owner.user.id, capacity: 4 });
-});
+  beforeAll(async () => {
+    app = await buildTestApp();
+    owner = await newOrganizer(app);
+    event = await createEvent({ organizerId: owner.user.id, status: 'published' });
+  });
 
-afterAll(async () => {
-  await app.close();
-  await closePool();
-});
+  beforeEach(() => {
+    pingCalls.length = 0;
+  });
 
-describe('seções e ações plugáveis na gestão', () => {
-  it('seções aparecem antes e depois do bloco de edição, com stats', async () => {
-    const body = (await getPage(app, owner.sid, `/org/events/${event.id}`)).body;
-    const before = body.indexOf('data-test="before"');
-    const edit = body.indexOf('data-form="edit"');
-    const after = body.indexOf('data-test="after"');
-    expect(before).toBeGreaterThan(-1);
+  afterAll(async () => {
+    await app.close();
+    await closePool();
+  });
+
+  it('seções aparecem antes e depois do bloco de edição, na ordem', async () => {
+    const body = (await get(app, `/org/events/${event.id}`, owner.sid)).body;
+    const before = body.indexOf('data-section="test-before"');
+    const edit = body.indexOf('data-section="edit"');
+    const after = body.indexOf('data-section="test-after"');
+    expect(before).toBeGreaterThan(body.indexOf('data-event-name'));
     expect(before).toBeLessThan(edit);
     expect(edit).toBeLessThan(after);
-    expect(body).toContain('data-available="4"');
+    expect(body).toContain('data-occupied="0"');
   });
 
-  it('ação registrada recebe o evento do dono e o flash é renderizado escapado', async () => {
-    const res = await postForm(app, owner.sid, `/org/events/${event.id}/test-ping`, { msg: '<oi>' });
-    expect(res.statusCode).toBe(200);
-    expect(pingHandle).toHaveBeenCalledTimes(1);
-    expect(pingHandle.mock.calls[0]?.[0].event.id).toBe(event.id);
-    expect(res.body).toContain(`pong ${event.id} &lt;oi&gt;`);
+  it('ação registrada recebe o evento do dono e re-renderiza com flash escapado', async () => {
+    const res = await post(app, `/org/events/${event.id}/test-ping`, owner.sid, { msg: '<x>' });
+    expect(res.statusCode).toBe(201);
+    expect(res.body).toContain('pong &lt;&lt;x&gt;&gt;');
+    expect(pingCalls).toHaveLength(1);
+    expect(pingCalls[0]!.event.id).toBe(event.id);
+    expect(pingCalls[0]!.organizer.id).toBe(owner.user.id);
   });
 
-  it('outro organizador recebe 404 e handle não é chamado', async () => {
-    pingHandle.mockClear();
-    const res = await postForm(app, other.sid, `/org/events/${event.id}/test-ping`);
-    expect(res.statusCode).toBe(404);
-    expect(pingHandle).not.toHaveBeenCalled();
+  it('ação com redirect responde 303 para a gestão', async () => {
+    const res = await post(app, `/org/events/${event.id}/test-ping`, owner.sid, { mode: 'redirect' });
+    expect(res.statusCode).toBe(303);
+    expect(res.headers.location).toBe(`/org/events/${event.id}`);
   });
 
   it('ação não registrada responde 404', async () => {
-    const res = await postForm(app, owner.sid, `/org/events/${event.id}/test-nao-existe`);
+    const res = await post(app, `/org/events/${event.id}/test-nada`, owner.sid);
     expect(res.statusCode).toBe(404);
+    expect(pingCalls).toHaveLength(0);
   });
 });

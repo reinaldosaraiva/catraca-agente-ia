@@ -2,26 +2,26 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { getPool } from '../../src/db.js';
 import type { SessionUser } from '../../src/domain.js';
 import { toLocalInputValue } from '../../src/format.js';
-import { form, loginAs } from '../helpers/app.js';
+import { buildTestApp, form, loginAs } from '../helpers/app.js';
 import { createUser, DEFAULT_TEST_PASSWORD } from '../helpers/factories.js';
 
-const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function futureInput(days = 30): string {
+  return toLocalInputValue(new Date(Date.now() + days * DAY_MS));
+}
+
+export function pastInput(): string {
+  return toLocalInputValue(new Date(Date.now() - DAY_MS));
+}
+
+export function eventFields(patch: Record<string, string> = {}): Record<string, string> {
+  return { name: 'Show F02', startsAt: futureInput(), venue: 'Bar', capacity: '2', price: '100,00', ...patch };
+}
 
 export interface Organizer {
   user: SessionUser;
   sid: string;
-}
-
-export function futureInput(days = 30): string {
-  return toLocalInputValue(new Date(Date.now() + days * ONE_DAY_MS));
-}
-
-export function pastInput(): string {
-  return toLocalInputValue(new Date(Date.now() - ONE_DAY_MS));
-}
-
-export function eventFields(overrides: Record<string, string> = {}): Record<string, string> {
-  return { name: 'Show F02', startsAt: futureInput(), venue: 'Bar', capacity: '2', price: '100,00', ...overrides };
 }
 
 export async function newOrganizer(app: FastifyInstance): Promise<Organizer> {
@@ -29,25 +29,26 @@ export async function newOrganizer(app: FastifyInstance): Promise<Organizer> {
   return { user, sid: await loginAs(app, user.email, DEFAULT_TEST_PASSWORD) };
 }
 
-export async function postForm(
+export function post(
   app: FastifyInstance,
-  sid: string | undefined,
   url: string,
+  sid: string | undefined,
   fields: Record<string, string> = {},
 ): Promise<LightMyRequestResponse> {
   return app.inject({ method: 'POST', url, cookies: sid ? { sid } : {}, ...form(fields) });
 }
 
-export async function getPage(app: FastifyInstance, sid: string | undefined, url: string): Promise<LightMyRequestResponse> {
+export function get(app: FastifyInstance, url: string, sid?: string): Promise<LightMyRequestResponse> {
   return app.inject({ method: 'GET', url, cookies: sid ? { sid } : {} });
 }
 
-export async function eventColumns(eventId: string): Promise<Record<string, unknown> | undefined> {
-  const { rows } = await getPool().query('SELECT * FROM events WHERE id = $1', [eventId]);
-  return rows[0];
+export async function eventColumn(eventId: string, column: 'status' | 'name' | 'capacity' | 'price_cents' | 'starts_at'): Promise<unknown> {
+  const { rows } = await getPool().query(`SELECT ${column} AS value FROM events WHERE id = $1`, [eventId]);
+  return rows[0]?.value;
 }
 
-export async function countEventsNamed(name: string): Promise<number> {
-  const { rows } = await getPool().query('SELECT count(*)::int AS n FROM events WHERE name = $1', [name]);
-  return rows[0].n as number;
+export function countMatches(html: string, needle: string): number {
+  return html.split(needle).length - 1;
 }
+
+export { buildTestApp };

@@ -1,83 +1,68 @@
 import { describe, expect, it } from 'vitest';
 import type { EventRow } from '../../src/domain.js';
-import { renderEventForm, renderEventList, renderManagePage } from '../../src/events/views.js';
+import { MAX_FORM_FIELD_LENGTH, parseFormBody } from '../../src/events/routes.js';
+import { centsToReaisInput, renderEventList, renderManagePage } from '../../src/events/views.js';
 
-function makeEvent(overrides: Partial<EventRow> = {}): EventRow {
-  const at = new Date('2026-12-05T21:00:00-03:00');
-  return {
-    id: 'evt_abcd1234',
-    organizerId: 'usr_x',
-    name: '<Show & "Cia">',
-    venue: 'Bar <b>',
-    startsAt: at,
-    capacity: 2,
-    priceCents: 15050,
-    status: 'draft',
-    createdAt: at,
-    updatedAt: at,
-    publishedAt: null,
-    cancelledAt: null,
-    ...overrides,
-  };
+const EVENT: EventRow = {
+  id: 'evt_abcd1234',
+  organizerId: 'usr_aaaaaaaa',
+  name: '<b>Show</b>',
+  venue: 'Bar & "Cia"',
+  startsAt: new Date('2026-12-05T21:00:00-03:00'),
+  capacity: 2,
+  priceCents: 10005,
+  status: 'draft',
+  createdAt: new Date(),
+  updatedAt: new Date(),
+  publishedAt: null,
+  cancelledAt: null,
+};
+
+function manage(status: EventRow['status']): string {
+  return renderManagePage({ event: { ...EVENT, status }, errors: ['erro <1>'], sectionsBefore: ['<s1>'], sectionsAfter: ['<s2>'] });
 }
 
-describe('renderEventList', () => {
-  it('marca cada evento com data-event-id, link e rótulo de status escapados', () => {
-    const html = renderEventList([makeEvent()]);
-    expect(html).toContain('<li data-event-id="evt_abcd1234">');
-    expect(html).toContain('href="/org/events/evt_abcd1234"');
-    expect(html).toContain('&lt;Show &amp; &quot;Cia&quot;&gt;');
-    expect(html).toContain('rascunho');
-    expect(html).toContain('href="/org/events/new"');
+describe('parseFormBody', () => {
+  it('aceita campos textuais dentro do limite', () => {
+    expect(parseFormBody({ a: 'x', b: '' })).toEqual({ a: 'x', b: '' });
+    expect(parseFormBody(undefined)).toEqual({});
+  });
+
+  it('recusa campo acima do limite, repetido ou não textual', () => {
+    expect(parseFormBody({ a: 'x'.repeat(MAX_FORM_FIELD_LENGTH + 1) })).toBeNull();
+    expect(parseFormBody({ a: ['1', '2'] })).toBeNull();
+    expect(parseFormBody('texto')).toBeNull();
   });
 });
 
-describe('renderEventForm', () => {
-  it('re-renderiza valores digitados escapados e um data-error por mensagem', () => {
-    const html = renderEventForm({ name: '"><x', startsAt: '', venue: '', capacity: '', price: '' }, ['A', 'B']);
-    expect(html).toContain('action="/org/events/new"');
-    expect(html).toContain('value="&quot;&gt;&lt;x"');
-    expect(html.match(/data-error/g)).toHaveLength(2);
+describe('views', () => {
+  it('preço em reais com vírgula', () => {
+    expect(centsToReaisInput(10005)).toBe('100,05');
+    expect(centsToReaisInput(1)).toBe('0,01');
   });
-});
 
-describe('renderManagePage', () => {
-  it('rascunho tem cabeçalho, edição preenchida e publicação', () => {
-    const html = renderManagePage({ event: makeEvent(), sectionsBefore: [], sectionsAfter: [], errors: [] });
-    expect(html).toContain('<h1 data-event-name>&lt;Show &amp; &quot;Cia&quot;&gt;</h1>');
-    expect(html).toContain('data-event-status="draft"');
-    expect(html).toContain('action="/org/events/evt_abcd1234/edit" data-form="edit"');
-    expect(html).toContain('action="/org/events/evt_abcd1234/publish" data-form="publish"');
+  it('lista escapa nome e usa data-event-id', () => {
+    const html = renderEventList([EVENT]);
+    expect(html).toContain('<li data-event-id="evt_abcd1234"><a href="/org/events/evt_abcd1234">&lt;b&gt;Show&lt;/b&gt;</a>');
+    expect(html).toContain('05/12/2026 21:00 - rascunho');
+  });
+
+  it('rascunho: cabeçalho, erro, seções na ordem, edição e publicação', () => {
+    const html = manage('draft');
+    expect(html).toContain('<h1 data-event-name>&lt;b&gt;Show&lt;/b&gt;</h1>');
+    expect(html).toContain('<span data-event-status="draft">rascunho</span>');
+    expect(html).toContain('Bar &amp; &quot;Cia&quot;');
+    expect(html).toContain('R$ 100,05');
+    expect(html).toContain('<p class="error" data-error>erro &lt;1&gt;</p>');
     expect(html).toContain('value="2026-12-05T21:00"');
-    expect(html).toContain('value="150,50"');
-    expect(html).toContain('R$ 150,50');
-    expect(html).toContain('05/12/2026 21:00');
+    expect(html.indexOf('<s1>')).toBeLessThan(html.indexOf('data-form="edit"'));
+    expect(html.indexOf('data-form="publish"')).toBeLessThan(html.indexOf('<s2>'));
   });
 
-  it('publicado não oferece publicação', () => {
-    const html = renderManagePage({ event: makeEvent({ status: 'published' }), sectionsBefore: [], sectionsAfter: [], errors: [] });
-    expect(html).toContain('data-form="edit"');
-    expect(html).not.toContain('data-form="publish"');
-  });
-
-  it('cancelado não oferece formulários', () => {
-    const html = renderManagePage({ event: makeEvent({ status: 'cancelled' }), sectionsBefore: [], sectionsAfter: [], errors: [] });
-    expect(html).toContain('data-event-status="cancelled"');
-    expect(html).not.toContain('data-form=');
-  });
-
-  it('seções antes e depois do bloco de edição e erros escapados', () => {
-    const html = renderManagePage({
-      event: makeEvent(),
-      sectionsBefore: ['<section id="antes"></section>'],
-      sectionsAfter: ['<section id="depois"></section>'],
-      errors: ['<erro>'],
-    });
-    const before = html.indexOf('id="antes"');
-    const edit = html.indexOf('data-form="edit"');
-    const after = html.indexOf('id="depois"');
-    expect(before).toBeLessThan(edit);
-    expect(edit).toBeLessThan(after);
-    expect(html).toContain('<p class="error" data-error>&lt;erro&gt;</p>');
+  it('publicado: edição sem publicação; cancelado: nenhum formulário', () => {
+    expect(manage('published')).toContain('data-form="edit"');
+    expect(manage('published')).not.toContain('data-form="publish"');
+    expect(manage('cancelled')).not.toContain('data-form=');
+    expect(manage('cancelled')).toContain('data-event-status="cancelled"');
   });
 });

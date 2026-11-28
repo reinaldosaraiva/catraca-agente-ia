@@ -1,4 +1,9 @@
+// Ponto de extensão da página de gestão (spec F02 §4.3): F06 e F07 registram seções e ações aqui.
 import type { EventRow, EventStats, SessionUser } from '../domain.js';
+
+export const EDIT_BLOCK_ORDER = 100;
+export const RESERVED_ACTION_NAMES: readonly string[] = Object.freeze(['edit', 'publish']);
+const ACTION_NAME_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
 
 export interface ManageSectionContext {
   event: EventRow;
@@ -28,27 +33,32 @@ export interface ManageAction {
   handle(input: ManageActionInput): Promise<ManageActionResult>;
 }
 
-// 'new' também é reservado: '/org/events/new' é rota estática da F02.
-const RESERVED_ACTION_NAMES: ReadonlySet<string> = new Set(['edit', 'publish', 'new']);
-const ACTION_NAME_PATTERN = /^[a-z0-9-]{1,40}$/;
-
 const sections = new Map<string, ManageSection>();
 const actions = new Map<string, ManageAction>();
 
+function compareSections(a: ManageSection, b: ManageSection): number {
+  if (a.order !== b.order) return a.order - b.order;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+// A ordem 100 pertence ao bloco de edição da F02; aceitá-la deixaria a seção sem lugar definido na página.
 export function registerManageSection(section: ManageSection): void {
   if (sections.has(section.id)) throw new Error(`seção de gestão duplicada: ${section.id}`);
+  if (!Number.isFinite(section.order) || section.order === EDIT_BLOCK_ORDER) {
+    throw new Error(`ordem inválida para a seção ${section.id}: ${section.order} (100 é do bloco de edição)`);
+  }
   sections.set(section.id, section);
 }
 
 export function registerManageAction(action: ManageAction): void {
+  if (RESERVED_ACTION_NAMES.includes(action.name)) throw new Error(`nome de ação reservado: ${action.name}`);
   if (!ACTION_NAME_PATTERN.test(action.name)) throw new Error(`nome de ação inválido: ${action.name}`);
-  if (RESERVED_ACTION_NAMES.has(action.name)) throw new Error(`nome de ação reservado: ${action.name}`);
   if (actions.has(action.name)) throw new Error(`ação de gestão duplicada: ${action.name}`);
   actions.set(action.name, action);
 }
 
 export function listManageSections(): readonly ManageSection[] {
-  return [...sections.values()].sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return Object.freeze([...sections.values()].sort(compareSections));
 }
 
 export function getManageAction(name: string): ManageAction | undefined {
