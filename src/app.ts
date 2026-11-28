@@ -2,7 +2,7 @@ import cookie from '@fastify/cookie';
 import formbody from '@fastify/formbody';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { registerAccountRoutes } from './account/routes.js';
-import { registerSessionHook } from './auth.js';
+import { HEALTHZ_PATH, registerSessionHook } from './auth.js';
 import { getPool } from './db.js';
 import { registerOrgRoutes } from './events/routes.js';
 import { errorMessage, sendPage } from './html.js';
@@ -12,7 +12,7 @@ import { registerVitrineRoutes } from './vitrine/routes.js';
 const BODY_LIMIT_BYTES = 64 * 1024;
 
 function registerHealthz(app: FastifyInstance): void {
-  app.get('/healthz', async (request, reply) => {
+  app.get(HEALTHZ_PATH, async (request, reply) => {
     try {
       await getPool().query('SELECT 1');
       return reply.code(200).send({ ok: true });

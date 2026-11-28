@@ -19,6 +19,8 @@ const SCRYPT_KEYLEN = 64;
 const SALT_BYTES = 16;
 const SESSION_ID_BYTES = 32;
 const MAX_SESSION_ID_LENGTH = 64;
+// O healthcheck não depende de sessão: com o banco fora, ele precisa responder 503, não 500 vindo deste hook.
+export const HEALTHZ_PATH = '/healthz';
 
 function scryptAsync(password: string, salt: Buffer): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -72,6 +74,7 @@ export async function loadSessionUser(
 export function registerSessionHook(app: FastifyInstance): void {
   app.decorateRequest('user', null);
   app.addHook('onRequest', async (request) => {
+    if (request.routeOptions.url === HEALTHZ_PATH) return;
     request.user = await loadSessionUser(request.cookies[SESSION_COOKIE]);
   });
 }
