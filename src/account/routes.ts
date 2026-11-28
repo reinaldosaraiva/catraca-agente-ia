@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { SESSION_COOKIE, SESSION_TTL_SECONDS, createSession, destroySession, hashPassword, verifyPassword } from '../auth.js';
 import { getPool } from '../db.js';
 import type { SessionUser, UserRole } from '../domain.js';
-import { isValidEmail, normalizeEmail } from '../format.js';
+import { MAX_EMAIL_LENGTH, isValidEmail, normalizeEmail } from '../format.js';
 import { errorMessage, esc, sendPage } from '../html.js';
 import { newId } from '../ids.js';
 
@@ -109,14 +109,18 @@ async function findCredentials(email: string): Promise<{ id: string; role: UserR
   return rows[0] ?? null;
 }
 
+function loginFailed(reply: FastifyReply, email: string): FastifyReply {
+  return sendPage(reply, 401, { title: 'Entrar', body: loginForm(email, LOGIN_FAILED) });
+}
+
 async function handleLogin(body: FormBody, reply: FastifyReply): Promise<FastifyReply> {
   const email = normalizeEmail(field(body, 'email'));
   const password = field(body, 'password');
-  const found = email && password.length <= MAX_PASSWORD_LENGTH ? await findCredentials(email) : null;
+  // Entrada acima do limite nunca é credencial válida: recusa antes de consultar o banco ou pagar o scrypt.
+  if (email.length > MAX_EMAIL_LENGTH || password.length > MAX_PASSWORD_LENGTH) return loginFailed(reply, email);
+  const found = email ? await findCredentials(email) : null;
   const passwordOk = await verifyPassword(password, found?.password_hash ?? (await DUMMY_HASH_PROMISE));
-  if (!found || !passwordOk) {
-    return sendPage(reply, 401, { title: 'Entrar', body: loginForm(email, LOGIN_FAILED) });
-  }
+  if (!found || !passwordOk) return loginFailed(reply, email);
   return startSession(reply, found.id, found.role === 'organizer' ? '/org/events' : '/');
 }
 
