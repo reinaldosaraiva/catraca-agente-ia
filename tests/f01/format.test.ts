@@ -75,7 +75,7 @@ describe('e-mail', () => {
     expect(normalizeEmail('  Fulano@Example.COM ')).toBe('fulano@example.com');
   });
 
-  it.each(['a@b.co', 'fulano.tal@example.com.br', 'x+tag@sub.example.org'])('aceita %j', (email) => {
+  it.each(['a@b.co', 'fulano.tal@example.com.br', 'x+tag@sub.example.org', 'ana@example.com', 'x@a.b.c'])('aceita %j', (email) => {
     expect(isValidEmail(email)).toBe(true);
   });
 
@@ -85,6 +85,10 @@ describe('e-mail', () => {
       expect(isValidEmail(email)).toBe(false);
     },
   );
+
+  it.each(['a@.b.c', 'a@b.c.', 'a@b..c', 'a@...', 'a@' + '.'.repeat(100)])('rejeita domínio com rótulo vazio %j', (email) => {
+    expect(isValidEmail(email)).toBe(false);
+  });
 
   it('rejeita e-mail acima de 254 caracteres', () => {
     expect(isValidEmail(`${'a'.repeat(245)}@example.com`)).toBe(false);

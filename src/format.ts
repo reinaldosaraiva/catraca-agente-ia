@@ -90,13 +90,15 @@ export function normalizeEmail(raw: string): string {
   return raw.trim().toLowerCase();
 }
 
-// Equivale a ^[^\s@]+@[^\s@]+\.[^\s@]+$ com corte de 254 caracteres, sem regex com quantificadores.
+const MIN_DOMAIN_LABELS = 2;
+
+// Parte local sem espaço nem '@' e domínio com pelo menos 2 rótulos não vazios ('a@b..c', 'a@.b', 'a@b.' são
+// rejeitados). Corte de 254 caracteres antes de tudo; só varreduras lineares, sem regex com quantificadores.
 export function isValidEmail(email: string): boolean {
   if (typeof email !== 'string' || email.length > MAX_EMAIL_LENGTH) return false;
   if (WHITESPACE.test(email)) return false;
   const at = email.indexOf('@');
   if (at <= 0 || at !== email.lastIndexOf('@')) return false;
-  const domain = email.slice(at + 1);
-  const dot = domain.indexOf('.', 1);
-  return dot > 0 && dot < domain.length - 1;
+  const labels = email.slice(at + 1).split('.');
+  return labels.length >= MIN_DOMAIN_LABELS && labels.every((label) => label.length > 0);
 }
