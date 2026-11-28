@@ -1,7 +1,7 @@
 # CURRENT
 
 - Current master plan: `plans/P001.md`
-- Current executable session: `plans/P001-S001.md`
+- Current executable session: `plans/P001-S002.md`
 - Design contract: `plans/P001-design-contract.md`
 
 ## Baseline read order
