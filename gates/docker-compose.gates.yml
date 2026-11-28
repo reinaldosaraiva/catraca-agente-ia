@@ -1,0 +1,32 @@
+# Projeto "catraca-gates" (scripts/gates.sh). Postgres em tmpfs, nenhuma porta publicada.
+# Fica em gates/ (escopo da F01); o contexto de build aponta para a raiz do projeto.
+services:
+  db:
+    image: docker.io/library/postgres:17.12-bookworm
+    environment:
+      POSTGRES_USER: catraca
+      POSTGRES_PASSWORD: catraca
+      POSTGRES_DB: catraca
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U catraca -d catraca"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  test:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: test
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://catraca:catraca@db:5432/catraca
+      PARTNER_API_KEY: catraca-partner-key-2026
+      GATEWAY_DELAY_SCALE: "0.02"
+    command: >-
+      sh -c "echo '== tsc --noEmit ==' && npx tsc --noEmit -p tsconfig.json
+      && echo '== vitest ==' && npx vitest run --config tests/vitest.config.ts"
