@@ -1,4 +1,5 @@
-// ESQUELETO F01 - F03 acrescenta o worker do gateway; manter o nome do export.
+import { startGatewayWorker } from './tickets/worker.js';
+
 export interface RunningJob {
   stop(): Promise<void>;
 }
@@ -8,4 +9,6 @@ export interface BackgroundJob {
   start(): RunningJob;
 }
 
-export const backgroundJobs: BackgroundJob[] = [];
+export const backgroundJobs: BackgroundJob[] = [
+  { name: 'gateway-worker', start: () => startGatewayWorker() },
+];
