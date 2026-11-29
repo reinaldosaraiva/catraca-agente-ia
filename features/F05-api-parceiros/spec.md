@@ -243,6 +243,11 @@ que usa `app.listen({ port: 0 })` e 30 `fetch` simultâneos (`Promise.all`) para
   a função com `Symbol.for('skip-override')` (mecanismo nativo do Fastify, sem dependência nova) para que o
   hook continue no contexto raiz, e registra a adaptação.
 - **L12.** Sem `redact` no logger pela F05; a garantia é que a F05 não loga cabeçalhos (§6.1).
+- **L13.** `eventId` com mais de 64 caracteres responde `404 event_not_available` antes de chamar a F03 (que
+  devolveria `invalid_request` para id fora do limite). Parâmetros acima de 100 caracteres recebem `414` do
+  roteador do Fastify (`maxParamLength`) antes de chegar à rota; o contrato não exercita esse caso.
+- **L14.** O hook de chave confere o caminho bruto, o caminho decodificado e o padrão da rota casada
+  (`request.routeOptions.url`), porque o roteador decodifica `%XX` antes de casar a rota.
 
 ## 10. Riscos de integração
 
