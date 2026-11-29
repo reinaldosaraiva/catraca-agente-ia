@@ -1,11 +1,13 @@
 import cookie from '@fastify/cookie';
 import formbody from '@fastify/formbody';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { registerAccountRoutes } from './account/routes.js';
 import { HEALTHZ_PATH, registerSessionHook } from './auth.js';
+import { loadConfig } from './config.js';
 import { getPool } from './db.js';
 import { registerOrgRoutes } from './events/routes.js';
-import { errorMessage, sendPage } from './html.js';
+import { errorMessage, page, sendPage } from './html.js';
+import { isPartnerPath, isValidPartnerKey } from './partner/auth.js';
 import { registerPartnerRoutes } from './partner/routes.js';
 import { registerVitrineRoutes } from './vitrine/routes.js';
 
@@ -35,8 +37,24 @@ function registerFallbackHandlers(app: FastifyInstance): void {
   });
 }
 
+// Erros do roteador (URL com %XX inválido) acontecem antes de qualquer hook: a API de parceiros mantém 401/404 JSON.
+function frameworkError(partnerKey: string) {
+  return (_error: Error, request: FastifyRequest, reply: FastifyReply): void => {
+    if (isPartnerPath(request.url)) {
+      const authorized = isValidPartnerKey(request.headers['x-api-key'], partnerKey);
+      void reply.code(authorized ? 404 : 401).send({ error: authorized ? 'not_found' : 'unauthorized' });
+      return;
+    }
+    void reply.code(400).type('text/html; charset=utf-8').send(page({ title: 'Erro', body: errorMessage('Requisição inválida.') }));
+  };
+}
+
 export async function buildApp(): Promise<FastifyInstance> {
-  const app = Fastify({ logger: process.env.NODE_ENV === 'production', bodyLimit: BODY_LIMIT_BYTES });
+  const app = Fastify({
+    logger: process.env.NODE_ENV === 'production',
+    bodyLimit: BODY_LIMIT_BYTES,
+    frameworkErrors: frameworkError(loadConfig().partnerApiKey),
+  });
   await app.register(formbody);
   await app.register(cookie);
   registerSessionHook(app);

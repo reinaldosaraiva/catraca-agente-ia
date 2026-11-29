@@ -12,6 +12,7 @@ Só Docker (ou podman com a CLI do Docker) é exigido no host. O `package.json` 
 | `npm run up` | `docker compose -p catraca up -d --build --wait`: constrói a imagem, sobe `db` e `app`, espera os healthchecks. O `app` aplica as migrações e a seed a cada start. |
 | `npm run down` | `docker compose -p catraca down --remove-orphans`: derruba tudo e preserva o volume `pgdata`. |
 | `npm run gates` | sobe `gates/docker-compose.gates.yml` (projeto `catraca-gates`, Postgres em tmpfs), roda `tsc --noEmit` e Vitest no container `test` e derruba tudo com `-v`. Sai com o código do container `test`. |
+| `bash scripts/evaluator-flow.sh` | passos 1 a 17 do Fluxo do avaliador de `docs/brief.md`, por `curl` (sobe o produto; `SKIP_UP=1` usa o que já está no ar, `SKIP_17=1` pula gates, down e nova subida). Sai com 1 se algum passo falhar. |
 
 Não rode `npm install`, Postgres ou containers fora desses comandos. O `package-lock.json` é a fonte das versões
 (`npm ci` no `Dockerfile`).
