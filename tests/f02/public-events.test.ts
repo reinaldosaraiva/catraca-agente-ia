@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closePool, getEventStats, getPool } from '../../src/db.js';
 import type { SessionUser } from '../../src/domain.js';
-import { publicEventsMain } from '../../src/events/public-events-tool.js';
+import { publicEventsMain } from '../../src/tools/public-events.js';
 import { getPublicEvent, listPublicEvents } from '../../src/events/service.js';
 import { createEvent, createUser, insertTicket } from '../helpers/factories.js';
 
