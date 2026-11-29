@@ -36,25 +36,25 @@
       "id": "F04",
       "folder": "features/F04-vitrine",
       "wave": 3,
-      "status": "pending",
-      "pr": null,
-      "latestReport": null
+      "status": "done",
+      "pr": "https://github.com/reinaldosaraiva/catraca-agente-ia/pull/8",
+      "latestReport": "features/F04-vitrine/reports/2026-11-29T1814-bf47654.md"
     },
     {
       "id": "F05",
       "folder": "features/F05-api-parceiros",
       "wave": 3,
-      "status": "pending",
-      "pr": null,
-      "latestReport": null
+      "status": "done",
+      "pr": "https://github.com/reinaldosaraiva/catraca-agente-ia/pull/7",
+      "latestReport": "features/F05-api-parceiros/reports/2026-11-29T1818-bf47654.md"
     },
     {
       "id": "F06",
       "folder": "features/F06-checkin-painel",
       "wave": 3,
-      "status": "pending",
-      "pr": null,
-      "latestReport": null
+      "status": "done",
+      "pr": "https://github.com/reinaldosaraiva/catraca-agente-ia/pull/9",
+      "latestReport": "features/F06-checkin-painel/reports/2026-11-29T1822-d755225.md"
     },
     {
       "id": "F07",

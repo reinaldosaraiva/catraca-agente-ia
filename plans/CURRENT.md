@@ -1,7 +1,7 @@
 # CURRENT
 
 - Current master plan: `plans/P001.md`
-- Current executable session: `plans/P001-S004.md`
+- Current executable session: `plans/P001-S005.md`
 - Design contract: `plans/P001-design-contract.md`
 
 ## Baseline read order
@@ -11,9 +11,9 @@
 3. `plans/P001-design-contract.md`
 4. `docs/brief.md` e `docs/prd.md`
 5. sessão corrente
-6. `plans/P001-S003-results.md` (W2 fechada com PASS; observações para a W3)
+6. `plans/P001-S004-results.md` (W3 fechada com PASS; observações para a W4)
 
 ## Narrative
 
 Workstream P001 criado em 2026-11-28 via `/master`. Ambiente de containers: kalevala (`ssh kalevala`,
-`. ~/.catraca-env`). Implementador das features: Anakin; avaliador: subagente novo por feature.
+`. ~/.catraca-env`). Implementador: Anakin em W1 e W2; a partir de 2026-11-29 (W3 em diante), a sessão do harness, por diretiva do dono. Avaliador: subagente novo por feature.
