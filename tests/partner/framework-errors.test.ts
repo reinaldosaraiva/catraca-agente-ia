@@ -13,6 +13,8 @@ describe('needsSession', () => {
     expect(needsSession('/api/partner/nada', undefined)).toBe(false);
     expect(needsSession('/org/events', '/org/events')).toBe(true);
     expect(needsSession('/', '/')).toBe(true);
+    expect(needsSession('/api/partnerx', undefined)).toBe(true);
+    expect(needsSession('/api/%70artner/events', '/api/partner/events')).toBe(false);
   });
 });
 

@@ -10,10 +10,11 @@ KEY=${KEY:-catraca-partner-key-2026}
 PASSWORD=catraca123
 J=$(mktemp -d)
 RUN=$(date +%s)
-NEXT_MONTH=$(date -d '+1 month' +%Y-%m-%dT20:00 2>/dev/null || date -v+1m +%Y-%m-%dT20:00)
-YESTERDAY=$(date -d '-1 day' +%Y-%m-%dT20:00 2>/dev/null || date -v-1d +%Y-%m-%dT20:00)
+NEXT_MONTH=$(TZ=America/Sao_Paulo date -d '+1 month' +%Y-%m-%dT20:00 2>/dev/null || TZ=America/Sao_Paulo date -v+1m +%Y-%m-%dT20:00)
+YESTERDAY=$(TZ=America/Sao_Paulo date -d '-1 day' +%Y-%m-%dT20:00 2>/dev/null || TZ=America/Sao_Paulo date -v-1d +%Y-%m-%dT20:00)
 FAILED=0
 REASON=''
+E1='' E1_NAME='' C1='' C2='' T2='' E3='' T5='' T6='' C6='' T6_INI=0 T5_INI=0 CANCEL_MS=0
 
 fail() { REASON="$*"; return 1; }
 
@@ -23,7 +24,7 @@ step() {
   if "$@"; then echo "PASSO $n: OK"; else echo "PASSO $n: FALHOU ${REASON:-sem motivo registrado}"; FAILED=$((FAILED + 1)); fi
 }
 
-now_ms() { date +%s%3N; }
+now_ms() { local t; t=$(date +%s%3N); case "$t" in *N) echo $(( $(date +%s) * 1000 ));; *) echo "$t";; esac; }
 
 # --- HTTP -----------------------------------------------------------------------------------------------
 login() { curl -s -o /dev/null -w '%{http_code}' -c "$J/$1" -b "$J/$1" -X POST "$WEB/login" \
@@ -51,9 +52,10 @@ api_ticket() { curl -s -H "X-Api-Key: $KEY" "$API/api/partner/tickets/$1"; }
 field() { grep -o "\"$1\":[^,}]*" | head -1 | cut -d: -f2- | tr -d '"'; }
 ticket_status() { api_ticket "$1" | field status; }
 
-# wait_status <ticketId> <status> <segundos>
-wait_status() { local end=$(( $(date +%s) + $3 )); while [ "$(date +%s)" -le "$end" ]; do
-  [ "$(ticket_status "$1")" = "$2" ] && return 0; sleep 0.5; done; return 1; }
+# wait_status <ticketId> <status> <segundos> [<início em ms>]: espera o status até o limite contado do início
+wait_status() { local end=$(( ${4:-$(now_ms)} + $3 * 1000 )); while [ "$(now_ms)" -le "$end" ]; do
+  [ "$(ticket_status "$1")" = "$2" ] && return 0; sleep 0.2; done; [ "$(ticket_status "$1")" = "$2" ]; }
+need() { [ -n "$2" ] || fail "$1 vazio"; }
 sleep_until() { local s=$(( $1 - $(date +%s) )); [ "$s" -gt 0 ] && sleep "$s"; return 0; }
 
 panel() { page "$1" "/org/events/$2" | grep -oE 'data-stat="[a-z]+">[^<]*' | sed -E 's/data-stat="([a-z]+)">/\1=/' | LC_ALL=C sort | paste -sd' ' -; }
@@ -110,7 +112,7 @@ p5() {
   expect_eq "$res" "303 $WEB/me/tickets" 'compra web de E1' || return 1
   line=$(my_ticket N "$E1_NAME")
   [ "${line#* }" = pendente ] || fail "logo após a compra: '$line', esperado pendente" || return 1
-  C1=${line%% *}
+  C1=${line%% *}; need 'código C1' "$C1" || return 1
   while [ $(( $(now_ms) - t0 )) -le 5000 ]; do line=$(my_ticket N "$E1_NAME"); [ "${line#* }" = confirmado ] && break; sleep 0.2; done
   expect_eq "$line" "$C1 confirmado" "Meus ingressos em até 5 s ($(( $(now_ms) - t0 )) ms)"
 }
@@ -121,6 +123,7 @@ p6() {
   [ "${res##* }" = 202 ] || fail "compra T2: $res" || return 1
   expect_eq "$(echo "$res" | field status)" pending 'status de T2' || return 1
   T2=$(echo "$res" | field ticketId); C2=$(echo "$res" | field code)
+  need 'ticketId T2' "$T2" && need 'código C2' "$C2" || return 1
   expect_eq "$(api_event "$E1" | field availableSeats)" 0 'availableSeats de E1 após T2'
 }
 
@@ -137,9 +140,10 @@ p8() {
   sleep_until $((T6_INI + 45))
   expect_eq "$(ticket_status "$T2")" declined 'status de T2 após 45 s' || return 1
   expect_eq "$(api_event "$E1" | field availableSeats)" 1 'availableSeats de E1 após a recusa' || return 1
+  local t0; t0=$(now_ms)
   res=$(api_buy "$E1" "t3.$RUN@example.com" 4000000000000001)
   [ "${res##* }" = 202 ] || fail "compra T3: $res" || return 1
-  wait_status "$(echo "$res" | field ticketId)" confirmed 5 || fail 'T3 não ficou confirmed em 5 s'
+  wait_status "$(echo "$res" | field ticketId)" confirmed 5 "$t0" || fail 'T3 não ficou confirmed em 5 s'
 }
 
 p9() {
@@ -181,6 +185,7 @@ p11() {
   [ -n "$e2" ] || fail 'E2 não encontrado na listagem da API' || return 1
   res=$(api_buy "$e2" "c3.$RUN@example.com" 4000000000000001); c3=$(echo "$res" | field code)
   [ "${res##* }" = 202 ] || fail "compra C3: $res" || return 1
+  need 'código C3' "$c3" || return 1
   no_e1_data P || return 1
   no_e1_data - || return 1
   expect_eq "$(checkin A "$E1" "$c3")" 'Ingresso inválido para este evento' 'check-in C3 em E1'
@@ -194,7 +199,10 @@ p12() {
   [ "${res##* }" = 202 ] || fail "compra T5: $res" || return 1
   res=$(api_buy "$E3" "t6.$RUN@example.com" 4000000000000001); T6=$(echo "$res" | field ticketId); C6=$(echo "$res" | field code)
   [ "${res##* }" = 202 ] || fail "compra T6: $res" || return 1
+  need 'código C6' "$C6" || return 1
   wait_status "$T6" confirmed 6 || fail 'T6 não ficou confirmed' || return 1
+  page A "/org/events/$E3" | grep -q "action=\"/org/events/$E3/edit\"" || fail 'gestão de E3 publicado sem formulário de edição' || return 1
+  CANCEL_MS=$(now_ms)
   res=$(curl -s -o /dev/null -w '%{http_code}' -b "$J/A" -X POST "$WEB/org/events/$E3/cancel")
   [ $(( $(date +%s) - T5_INI )) -lt 30 ] || fail 'cancelamento depois de 30 s da compra de T5' || return 1
   expect_eq "$res" 303 'cancelar E3'
@@ -204,10 +212,13 @@ p13() {
   page - / | grep -q "data-event-id=\"$E3\"" && { fail 'E3 cancelado na vitrine'; return 1; }
   [ -z "$(api_event "$E3")" ] || fail 'E3 cancelado na listagem da API' || return 1
   expect_eq "$(api_buy "$E3" "pos.$RUN@example.com" 4000000000000001)" '{"error":"event_not_available"} 404' 'compra de E3 cancelado' || return 1
-  wait_status "$T6" refunded 10 || fail "T6 não ficou refunded em 10 s ($(ticket_status "$T6"))" || return 1
-  wait_status "$T5" cancelled 10 || fail "T5 não ficou cancelled em 10 s ($(ticket_status "$T5"))" || return 1
-  page A "/org/events/$E3" | grep -q "action=\"/org/events/$E3/edit\"" && { fail 'página de gestão de E3 ainda permite editar'; return 1; }
-  return 0
+  wait_status "$T6" refunded 10 "$CANCEL_MS" || fail "T6 não ficou refunded em 10 s ($(ticket_status "$T6"))" || return 1
+  wait_status "$T5" cancelled 10 "$CANCEL_MS" || fail "T5 não ficou cancelled em 10 s ($(ticket_status "$T5"))" || return 1
+  local body res; body=$(page A "/org/events/$E3")
+  echo "$body" | grep -q 'data-event-cancelled' || fail 'gestão de E3 sem o aviso de cancelado' || return 1
+  echo "$body" | grep -q "action=\"/org/events/$E3/edit\"" && { fail 'página de gestão de E3 ainda permite editar'; return 1; }
+  res=$(event_form A "/org/events/$E3/edit" "Outro $RUN" "$NEXT_MONTH" 10 99,00)
+  [ "${res%% *}" = 409 ] || fail "edição de E3 cancelado: status ${res%% *}, esperado 409"
 }
 
 p14() {
@@ -239,11 +250,11 @@ p16() {
   local route key res body
   for route in 'GET /api/partner/events' "POST /api/partner/events/$E1/purchases" 'GET /api/partner/tickets/tkt_inexist'; do
     for key in none wrong; do
-      body=(); [ "${route%% *}" = POST ] && body=(-H 'Content-Type: application/json' -d '{"buyerEmail":"x@example.com","cardNumber":"4000000000000001"}')
+      body=''; [ "${route%% *}" = POST ] && body='{"buyerEmail":"x@example.com","cardNumber":"4000000000000001"}'
       if [ "$key" = none ]; then
-        res=$(curl -s -w ' %{http_code}' -X "${route%% *}" "$API${route#* }" "${body[@]}")
+        res=$(curl -s -w ' %{http_code}' -X "${route%% *}" "$API${route#* }" -H 'Content-Type: application/json' ${body:+-d "$body"})
       else
-        res=$(curl -s -w ' %{http_code}' -X "${route%% *}" "$API${route#* }" -H 'X-Api-Key: chave-errada' "${body[@]}")
+        res=$(curl -s -w ' %{http_code}' -X "${route%% *}" "$API${route#* }" -H 'X-Api-Key: chave-errada' -H 'Content-Type: application/json' ${body:+-d "$body"})
       fi
       expect_eq "$res" '{"error":"unauthorized"} 401' "$route com chave $key" || return 1
     done
@@ -280,6 +291,8 @@ step 13 p13
 step 14 p14
 step 15 p15
 step 16 p16
-if [ "${SKIP_17:-0}" = 1 ]; then echo 'PASSO 17: PULADO (SKIP_17=1)'; else step 17 p17; fi
-echo "RESUMO: $FAILED passo(s) com falha"
-[ "$FAILED" -eq 0 ]
+SKIPPED=0
+if [ "${SKIP_17:-0}" = 1 ]; then echo 'PASSO 17: PULADO (SKIP_17=1)'; SKIPPED=1; else step 17 p17; fi
+echo "RESUMO: $FAILED passo(s) com falha, $SKIPPED pulado(s)"
+[ "$FAILED" -eq 0 ] || exit 1
+[ "$SKIPPED" -eq 0 ] || exit 2

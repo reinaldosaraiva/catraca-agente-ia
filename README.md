@@ -56,7 +56,7 @@ Chave da API de parceiros (`$KEY`): `catraca-partner-key-2026`, trocável pela v
 | Arquivo de estado | `project-state.json` |
 | Regras para agentes e pessoas | `AGENTS.md` (o `CLAUDE.md` aponta para ele) |
 | Decisões congeladas (D1..D15) e plano de sessões | `plans/P001-design-contract.md`, `plans/P001.md` |
-| Fluxo do avaliador automatizado | `scripts/evaluator-flow.sh`, relatório em `docs/evaluator-flow/` |
+| Fluxo do avaliador automatizado | `scripts/evaluator-flow.sh`; relatório da execução final (passos 1 a 18, clone limpo da `main`) em `docs/evaluator-flow/` |
 
 Pull requests, por wave:
 
