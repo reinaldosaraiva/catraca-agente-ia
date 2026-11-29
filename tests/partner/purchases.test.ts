@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { closePool } from '../../src/db.js';
+import { closePool, getPool } from '../../src/db.js';
 import { buildTestApp } from '../helpers/app.js';
 import { HAS_DATABASE, countTickets, makeEvent, readTicketRow } from '../helpers/f03.js';
 import { api, buy, purchaseBody } from './helpers.js';
@@ -75,6 +75,10 @@ describe.skipIf(!HAS_DATABASE)('POST /api/partner/events/:id/purchases', () => {
     await expectError(draft.id, purchaseBody(), 404, 'event_not_available');
     await expectError(cancelled.id, purchaseBody(), 404, 'event_not_available');
     await expectError(full.id, purchaseBody(), 409, 'sold_out');
+    const cancelledFull = await makeEvent({ capacity: 1 });
+    expect((await buy(app, cancelledFull.id)).statusCode).toBe(202);
+    await getPool().query("UPDATE events SET status = 'cancelled', cancelled_at = now() WHERE id = $1", [cancelledFull.id]);
+    await expectError(cancelledFull.id, purchaseBody(), 404, 'event_not_available');
 
     expect(await countTickets(draft.id)).toBe(0);
     expect(await countTickets(cancelled.id)).toBe(0);

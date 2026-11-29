@@ -248,6 +248,9 @@ que usa `app.listen({ port: 0 })` e 30 `fetch` simultâneos (`Promise.all`) para
   roteador do Fastify (`maxParamLength`) antes de chegar à rota; o contrato não exercita esse caso.
 - **L14.** O hook de chave confere o caminho bruto, o caminho decodificado e o padrão da rota casada
   (`request.routeOptions.url`), porque o roteador decodifica `%XX` antes de casar a rota.
+- **L15.** URL com sequência `%XX` inválida (ex.: `/api/partner/events%E0`) recebe `400 FST_ERR_BAD_URL` do
+  roteador antes de qualquer hook; nenhum dado é exposto. Trocar por 401 exige `frameworkErrors` em `src/app.ts`,
+  que a F05 não edita (D15). Erros `FST_ERR_CTP_*` do corpo (inclusive corpo acima de 64 KiB) viram 422.
 
 ## 10. Riscos de integração
 
