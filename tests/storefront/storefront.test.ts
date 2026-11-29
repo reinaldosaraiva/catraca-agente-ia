@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closePool, getPool } from '../../src/db.js';
 import { buildTestApp } from '../helpers/app.js';
 import { HAS_DATABASE, makeEvent } from '../helpers/f03.js';
-import { count, getPage, newSession } from './helpers.js';
+import { buyWeb, count, getPage, newSession } from './helpers.js';
 
 describe.skipIf(!HAS_DATABASE)('vitrine GET / (R02, F04-C01, X07)', () => {
   let app: FastifyInstance;
@@ -33,10 +33,12 @@ describe.skipIf(!HAS_DATABASE)('vitrine GET / (R02, F04-C01, X07)', () => {
     }
   });
 
-  it('vagas exibidas vêm de event_stats', async () => {
+  it('vagas exibidas vêm de event_stats (compra pendente já ocupa)', async () => {
     const event = await makeEvent({ capacity: 3 });
+    const buyer = await newSession(app);
+    expect((await buyWeb(app, event.id, buyer.sid)).statusCode).toBe(303);
     const res = await getPage(app, '/');
     const item = res.body.split('\n').find((line) => line.includes(`data-event-id="${event.id}"`));
-    expect(item).toContain('<span data-available>3</span>');
+    expect(item).toContain('<span data-available>2</span>');
   });
 });

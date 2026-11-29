@@ -17,7 +17,7 @@ export interface EventPageContext {
 }
 
 function eventSummary(e: PublicEvent): string {
-  return `${esc(formatDateTime(e.startsAt))} · ${esc(e.venue)} · ${esc(formatBRL(e.priceCents))} · <span data-available>${e.availableSeats}</span> vagas`;
+  return `${esc(formatDateTime(e.startsAt))} · ${esc(e.venue)} · ${esc(formatBRL(e.priceCents))} · <span data-available>${esc(e.availableSeats)}</span> vagas`;
 }
 
 export function renderStorefront(events: readonly PublicEvent[]): string {
