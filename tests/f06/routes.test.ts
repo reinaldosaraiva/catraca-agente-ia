@@ -8,7 +8,7 @@ import { loginAs } from '../helpers/app.js';
 import { createEvent } from '../helpers/factories.js';
 import { HAS_DATABASE } from '../helpers/f03.js';
 import { buildTestApp, countMatches, get, newOrganizer, post, type Organizer } from '../f02/helpers.js';
-import { buyConfirmed } from './helpers.js';
+import { buyConfirmed, cancelEventInDb } from './helpers.js';
 
 describe('registro pelo ponto de extensão da F02', () => {
   it('ação checkin e seções checkin (10) e panel (20)', () => {
@@ -62,6 +62,16 @@ describe.skipIf(!HAS_DATABASE)('rotas de check-in e painel (X09, F06-C04)', () =
     expect(await findTicketByCode(event.id, ticket.code)).toMatchObject({ checkedIn: true, status: 'confirmed' });
     const again = await post(app, `/org/events/${event.id}/checkin`, owner.sid, { code: ticket.code });
     expect(again.body).toContain('<p data-checkin-result>Ingresso já utilizado</p>');
+  });
+
+  it('RN08: evento cancelado mantém o campo e responde Evento cancelado', async () => {
+    const event = await ownedEvent(`F06 cancelado ${Date.now()}`);
+    const ticket = await buyConfirmed(event.id);
+    await cancelEventInDb(event.id);
+    const page = await get(app, `/org/events/${event.id}`, owner.sid);
+    expect(countMatches(page.body, `action="/org/events/${event.id}/checkin"`)).toBe(1);
+    const res = await post(app, `/org/events/${event.id}/checkin`, owner.sid, { code: ticket.code });
+    expect(res.body).toContain('<p data-checkin-result>Evento cancelado</p>');
   });
 
   it('outro organizador: GET e POST 404 sem dados, ingresso intacto', async () => {

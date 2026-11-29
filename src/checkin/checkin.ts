@@ -1,6 +1,7 @@
 // Check-in (spec F06 §6, R10): ordem fixa das mensagens e marcação atômica sob lockEvent (D7, DL2, DL3).
 import type pg from 'pg';
 import { lockEvent, withTx } from '../db.js';
+import type { TicketStatus } from '../domain.js';
 
 export const CHECKIN_MESSAGES = Object.freeze({
   invalid: 'Ingresso inválido para este evento',
@@ -21,7 +22,7 @@ export function normalizeCode(raw: string): string {
 
 interface LockedTicket {
   id: string;
-  status: string;
+  status: TicketStatus;
   checked_in_at: Date | null;
 }
 
