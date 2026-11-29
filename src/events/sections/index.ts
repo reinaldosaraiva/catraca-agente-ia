@@ -1,3 +1,4 @@
 // Módulos de seção da página de gestão. Cada feature acrescenta uma linha:
 // import '../../<feature>/section.js';
-export {};
+import '../../checkin/section.js';
+import '../../panel/section.js';
