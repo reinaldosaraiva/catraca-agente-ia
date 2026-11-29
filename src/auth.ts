@@ -4,6 +4,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerAsyncHook
 import { getPool, type Queryable } from './db.js';
 import type { SessionUser, UserRole } from './domain.js';
 import { errorMessage, sendPage } from './html.js';
+import { isPartnerPath } from './partner/auth.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -71,10 +72,15 @@ export async function loadSessionUser(
   return rows[0] ?? null;
 }
 
+// A API de parceiros autentica só por X-Api-Key: sem sessão ali, nenhuma consulta ao banco precede o 401.
+export function needsSession(url: string, routeUrl: string | undefined): boolean {
+  return routeUrl !== HEALTHZ_PATH && !isPartnerPath(url, routeUrl);
+}
+
 export function registerSessionHook(app: FastifyInstance): void {
   app.decorateRequest('user', null);
   app.addHook('onRequest', async (request) => {
-    if (request.routeOptions.url === HEALTHZ_PATH) return;
+    if (!needsSession(request.url, request.routeOptions.url)) return;
     request.user = await loadSessionUser(request.cookies[SESSION_COOKIE]);
   });
 }
