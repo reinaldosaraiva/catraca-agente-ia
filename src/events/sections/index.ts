@@ -2,3 +2,4 @@
 // import '../../<feature>/section.js';
 import '../../checkin/section.js';
 import '../../panel/section.js';
+import '../../cancel/section.js';
