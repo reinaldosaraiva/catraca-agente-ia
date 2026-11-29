@@ -248,6 +248,10 @@ gates (D8). Casos mínimos:
   `data-tickets`. `<h1 data-event-name>` é reutilizado na página pública.
 - **L9.** `/me/tickets` ordena do mais recente para o mais antigo (o avaliador lê a primeira linha do evento).
 - **L10.** Link de login leva `?next=/events/<id>`; se a F01 ignorar `next`, o comportamento continua válido.
+- **L11 (adaptação de L1 na `main`).** A F02 entregou `getPublicEvent(id)` (mesmo filtro de publicados de
+  `listPublicEvents`, lendo `event_stats`); a página do evento usa essa função em vez de filtrar a lista inteira.
+  Id com mais de 64 caracteres responde 404 sem consultar o banco.
+- **L12.** `cardNumber` acima de 64 caracteres é tratado como vazio (422) antes do `trim()`.
 
 ## 10. Riscos de integração
 
