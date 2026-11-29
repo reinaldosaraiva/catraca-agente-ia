@@ -16,7 +16,8 @@ export async function cancelEvent(input: { orgId: string; eventId: string }, opt
     const event = await lockEvent(tx, input.eventId);
     if (event === null || event.organizerId !== input.orgId) return 'not_found';
     if (event.status !== 'published') return 'not_published';
-    await tx.query(CANCEL_EVENT_SQL, [input.eventId]);
+    const updated = await tx.query(CANCEL_EVENT_SQL, [input.eventId]);
+    if (updated.rowCount !== 1) throw new Error(`cancelamento sem efeito em ${input.eventId} apesar do lock`);
     await tx.query(CANCEL_TICKETS_SQL, [input.eventId]);
     return 'cancelled';
   }, opts.pool);

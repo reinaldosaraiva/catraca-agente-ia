@@ -16,7 +16,7 @@ describe.skipIf(!HAS_DATABASE)('cancelEvent: cascata atômica (F07-RN03, F07-C02
     const confirmed = await buyConfirmed(event.id);
     const checkedIn = await buyConfirmed(event.id);
     expect(await checkIn({ eventId: event.id, code: checkedIn.code })).toBe('Entrada liberada');
-    const pending = await buyPending(event.id);
+    const pending = await buyPending(event.id, '4000000000000003');
     const declined = await buyPending(event.id, DECLINE_SLOW);
     await resolveNow(declined.ticketId);
     expect((await eventSnapshot(event.id)).cancelledAt).toBeNull();

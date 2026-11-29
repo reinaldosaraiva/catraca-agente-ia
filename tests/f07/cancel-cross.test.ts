@@ -34,6 +34,10 @@ describe.skipIf(!HAS_DATABASE)('efeito do cancelamento nas outras features (X15,
     const partnerConfirmed = await buyConfirmed(event.id);
     const partnerPending = await buyPending(event.id, '4000000000000003');
 
+    expect(count((await getPage(app, '/')).body, `data-event-id="${event.id}"`)).toBe(1);
+    const listedBefore: Array<{ id: string }> = (await api(app, 'GET', '/api/partner/events')).json();
+    expect(listedBefore.map((e) => e.id)).toContain(event.id);
+
     expect(await cancelEvent({ orgId: org.id, eventId: event.id })).toBe('cancelled');
 
     expect(count((await getPage(app, '/')).body, `data-event-id="${event.id}"`)).toBe(0);

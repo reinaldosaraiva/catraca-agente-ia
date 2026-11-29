@@ -76,7 +76,9 @@ describe.skipIf(!HAS_DATABASE)('rotas do cancelamento (F07-C01, F07-C04, X10)', 
     const draft = await createEvent({ organizerId: owner.user.id, status: 'draft' });
     const page = await get(app, `/org/events/${draft.id}`, owner.sid);
     expect(page.body).not.toContain(`action="/org/events/${draft.id}/cancel"`);
-    expect((await post(app, `/org/events/${draft.id}/cancel`, owner.sid)).statusCode).toBe(409);
+    const res = await post(app, `/org/events/${draft.id}/cancel`, owner.sid);
+    expect(res.statusCode).toBe(409);
+    expect(res.body).toContain('<p class="error" data-error>Só evento publicado pode ser cancelado</p>');
     expect((await eventSnapshot(draft.id)).status).toBe('draft');
   });
 

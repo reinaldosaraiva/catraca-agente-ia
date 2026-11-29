@@ -40,6 +40,7 @@ registerManageAction({
   async handle(input) {
     const result = await cancelEvent({ orgId: input.organizer.id, eventId: input.event.id });
     if (result === 'cancelled') return { kind: 'redirect' };
+    // Inalcançável hoje (o despachante já conferiu o dono); a F02 relê o evento pelo organizador e responde 404 genérico.
     if (result === 'not_found') return { kind: 'render', status: 404, flash: {} };
     return { kind: 'render', status: 409, flash: { cancel: { error: NOT_PUBLISHED_MESSAGE } } };
   },

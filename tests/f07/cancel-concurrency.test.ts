@@ -14,6 +14,8 @@ const BUYERS = 30;
 describe.skipIf(!HAS_DATABASE)('compras concorrentes durante o cancelamento (X06, F07-RN04)', () => {
   it(`${ROUNDS} rodadas de ${BUYERS} compras com cancelamento no meio terminam sem pendente nem confirmado`, async () => {
     const org = await newOrganizerUser();
+    let okTotal = 0;
+    let refusedTotal = 0;
     for (let round = 0; round < ROUNDS; round += 1) {
       const event = await publishedEventOf(org.id, { capacity: 50 });
       const buy = (): Promise<PurchaseResult> =>
@@ -31,6 +33,10 @@ describe.skipIf(!HAS_DATABASE)('compras concorrentes durante o cancelamento (X06
       const created = results.filter((r) => r.ok).map((r) => (r.ok ? r.ticket.ticketId : ''));
       expect(rows.map((r) => r.id as string).sort()).toEqual(created.sort());
       expect(rows.every((r) => r.status === 'cancelled')).toBe(true);
+      okTotal += created.length;
+      refusedTotal += failures.length;
     }
+    expect(okTotal).toBeGreaterThan(0);
+    expect(refusedTotal).toBeGreaterThan(0);
   });
 });
