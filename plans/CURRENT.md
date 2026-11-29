@@ -11,6 +11,7 @@
 3. `plans/P001-design-contract.md`
 4. `docs/brief.md` e `docs/prd.md`
 5. sessão corrente
+6. `plans/P001-S003-handoff.md` (estado da wave 2 em 2026-11-29)
 
 ## Narrative
 
