@@ -59,9 +59,9 @@
 | F03-I11 | Evento inexistente, rascunho ou cancelado: `event_not_available` sem criar ingresso (R02) | Script F03-I11 | 3 linhas `"error":"event_not_available"`; `0` |
 | F03-I12 | Ordem dos erros: `invalid_request`, depois `event_not_available`, depois `sold_out` | Script F03-I12 | `"error":"invalid_request"`, `"error":"sold_out"`, `"error":"event_not_available"`, `"error":"invalid_request"` |
 | F03-I13 | `getTicket` de qualquer canal; inexistente | Script F03-I13 | `1`, `1`, `1`, `1`, `1`, depois `{"error":"ticket_not_found"}` |
-| F03-I14 | `listTicketsByUser` mostra evento, status e código só do próprio usuário (R09) | Script F03-I14 | `1`; `1`; `1`; `0`; `web\|t` |
+| F03-I14 | `listTicketsByUser` mostra evento, status e código só do próprio usuário (R09) | Script F03-I14 | `1`; `1`; `1`; `0`; `web\|true` |
 | F03-I15 | `findTicketByCode(eventId, code)`: mesmo evento encontra, outro evento e código inexistente não | Script F03-I15 | `1`; `1`; `null`; `null` |
-| F03-I16 | Resposta tardia do gateway não altera `cancelled` nem `refunded` (R08, R11) | Script F03-I16 | `confirmed`; `cancelled\|t`; `refunded`; `1` |
+| F03-I16 | Resposta tardia do gateway não altera `cancelled` nem `refunded` (R08, R11) | Script F03-I16 | `confirmed`; `cancelled\|true`; `refunded`; `1` |
 | F03-I17 | Fila durável: ingresso pendente é resolvido após restart do `app` (D8) | Script F03-I17 | `confirmed` |
 | F03-I18 | Número completo do cartão nunca persistido nem logado (D5) | Script F03-I18 | `card_last4`; `0`; `0` |
 | F03-I19 | Modo padrão com escala 1, worker de 250 ms com update condicional, compra sob `lockEvent` | Script F03-I19 | `1`; número >= `1`; número >= `1`; `1`; `1` |
