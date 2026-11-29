@@ -4,7 +4,7 @@
 
 | Plan | Status | Objective | Current Session | Files |
 |------|--------|-----------|-----------------|-------|
-| P001 | ACTIVE | Catraca MVP do brief ao produto em modo agente | P001-S005 | `plans/P001.md` |
+| P001 | ACTIVE | Catraca MVP do brief ao produto em modo agente | P001-S006 | `plans/P001.md` |
 
 ## P001 Session Index
 
@@ -14,5 +14,5 @@
 | P001-S002 | COMPLETE | Wave 1: F01 (PASS) |
 | P001-S003 | COMPLETE | Wave 2 paralela: F02 e F03 (PASS) |
 | P001-S004 | COMPLETE | Wave 3 paralela: F04, F05 e F06 (PASS) |
-| P001-S005 | READY | Wave 4: F07 |
-| P001-S006 | PLANNED | Fluxo do avaliador na main e entrega |
+| P001-S005 | COMPLETE | Wave 4: F07 (PASS) |
+| P001-S006 | READY | Fluxo do avaliador na main e entrega |

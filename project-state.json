@@ -60,9 +60,9 @@
       "id": "F07",
       "folder": "features/F07-cancelamento",
       "wave": 4,
-      "status": "pending",
-      "pr": null,
-      "latestReport": null
+      "status": "done",
+      "pr": "https://github.com/reinaldosaraiva/catraca-agente-ia/pull/10",
+      "latestReport": "features/F07-cancelamento/reports/2026-11-29T1834-532301c.md"
     }
   ]
 }

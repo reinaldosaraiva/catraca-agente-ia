@@ -1,7 +1,7 @@
 # CURRENT
 
 - Current master plan: `plans/P001.md`
-- Current executable session: `plans/P001-S005.md`
+- Current executable session: `plans/P001-S006.md`
 - Design contract: `plans/P001-design-contract.md`
 
 ## Baseline read order
@@ -11,7 +11,7 @@
 3. `plans/P001-design-contract.md`
 4. `docs/brief.md` e `docs/prd.md`
 5. sessão corrente
-6. `plans/P001-S004-results.md` (W3 fechada com PASS; observações para a W4)
+6. `plans/P001-S005-results.md` (W4 fechada com PASS; produto F01..F07 na `main`)
 
 ## Narrative
 
